@@ -1,0 +1,282 @@
+{
+ "app": "upande_ppe",
+ "charts": [],
+ "content": "[{\"id\": \"ppeblk0001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"PPE Home\", \"col\": 12}}, {\"id\": \"ppeblk0002\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ppeblk0003\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Browse</b></span>\", \"col\": 12}}, {\"id\": \"ppeblk0004\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 3}}, {\"id\": \"ppeblk0005\", \"type\": \"card\", \"data\": {\"card_name\": \"Transactions\", \"col\": 3}}, {\"id\": \"ppeblk0006\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 3}}]",
+ "creation": "2026-10-29 12:00:00.000000",
+ "custom_blocks": [
+  {
+   "custom_block_name": "PPE Home",
+   "label": "PPE Home"
+  }
+ ],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "hard-hat",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "PPE",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Setup",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Settings",
+   "link_count": 0,
+   "link_to": "PPE Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Kit",
+   "link_count": 0,
+   "link_to": "PPE Kit",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Inspection Template",
+   "link_count": 0,
+   "link_to": "PPE Inspection Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Cleaning Roster",
+   "link_count": 0,
+   "link_to": "PPE Cleaning Roster",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Transactions",
+   "link_count": 7,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Assignment",
+   "link_count": 0,
+   "link_to": "PPE Assignment",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Bulk PPE Assignment",
+   "link_count": 0,
+   "link_to": "Bulk PPE Assignment",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Inspection",
+   "link_count": 0,
+   "link_to": "PPE Inspection",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Cleaning",
+   "link_count": 0,
+   "link_to": "PPE Cleaning",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Repair",
+   "link_count": 0,
+   "link_to": "PPE Repair",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Disposal",
+   "link_count": 0,
+   "link_to": "PPE Disposal",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PPE Exit Clearance",
+   "link_count": 0,
+   "link_to": "PPE Exit Clearance",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Reports",
+   "link_count": 11,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Pending Issues",
+   "link_count": 0,
+   "link_to": "Pending Issues",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Employee PPE Holdings",
+   "link_count": 0,
+   "link_to": "Employee PPE Holdings",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "PPE Compliance",
+   "link_count": 0,
+   "link_to": "PPE Compliance",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "PPE Inspection Schedule",
+   "link_count": 0,
+   "link_to": "PPE Inspection Schedule",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Cleaning Register",
+   "link_count": 0,
+   "link_to": "Cleaning Register",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Repair Register",
+   "link_count": 0,
+   "link_to": "Repair Register",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Replacement Analysis",
+   "link_count": 0,
+   "link_to": "Replacement Analysis",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Disposal Register",
+   "link_count": 0,
+   "link_to": "Disposal Register",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Exit Clearance Status",
+   "link_count": 0,
+   "link_to": "Exit Clearance Status",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "PPE Cost",
+   "link_count": 0,
+   "link_to": "PPE Cost",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "PPE Audit Log",
+   "link_count": 0,
+   "link_to": "PPE Audit Log",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-11-02 19:11:24.606504",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 16.0,
+ "shortcuts": [],
+ "standard": 1,
+ "title": "PPE",
+ "type": "Workspace"
+}

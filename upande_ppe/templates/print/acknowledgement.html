@@ -1,0 +1,70 @@
+{% include "upande_ppe/templates/print/_style.html" %}
+{% include "upande_ppe/templates/print/_letterhead.html" %}
+{%- set policy_text = doc.policy_terms or (frappe.db.get_value("Terms and Conditions", doc.policy, "terms") if doc.policy else "") -%}
+<div class="ppe-print">
+	<div class="ppe-head">
+		<div>
+			<h2>{{ _("PPE Issue Acknowledgement") }}</h2>
+			<div class="ppe-ref">{{ doc.company }} · {{ _("Assignment") }} {{ doc.name }} · {{ _(doc.assignment_type) }} · {{ frappe.utils.format_date(doc.posting_date) }}</div>
+			{% if doc.acknowledgement_status == "Acknowledged" %}
+			<div style="margin-top:6px"><span class="ppe-stamp">{{ _("Acknowledged") }} · {{ _(doc.acknowledgement_method) }} · {{ frappe.utils.format_datetime(doc.acknowledged_on) }}</span></div>
+			{% elif doc.acknowledgement_status == "Refused" %}
+			<div style="margin-top:6px"><span class="ppe-stamp red">{{ _("Refused") }}</span></div>
+			{% endif %}
+		</div>
+		<div class="ppe-qr">{{ qr_svg(doc.name) }}<div>{{ doc.name }}</div></div>
+	</div>
+
+	<table class="ppe-kv">
+		<tr><td class="k">{{ _("Employee") }}</td><td><b>{{ doc.employee_name }}</b> ({{ doc.employee }})</td>
+			<td class="k">{{ _("Department") }}</td><td>{{ doc.department or "" }}</td></tr>
+		<tr><td class="k">{{ _("Designation") }}</td><td>{{ doc.designation or "" }}</td>
+			<td class="k">{{ _("Branch") }}</td><td>{{ doc.branch or "" }}</td></tr>
+	</table>
+
+	<h3>{{ _("Items Issued") }}</h3>
+	<table class="ppe-grid">
+		<thead><tr><th style="width:4%">#</th><th>{{ _("Item") }}</th><th style="width:12%">{{ _("Size") }}</th>
+			<th class="num" style="width:8%">{{ _("Qty") }}</th><th style="width:14%">{{ _("Issue Date") }}</th><th style="width:14%">{{ _("Expiry Date") }}</th></tr></thead>
+		<tbody>
+		{% for d in doc.items %}
+			{%- set sizes = frappe.get_all("Item Variant Attribute", filters={"parent": d.item_code, "parenttype": "Item"}, pluck="attribute_value") -%}
+			<tr>
+				<td>{{ d.idx }}</td>
+				<td>{{ d.item_name }}{% if d.replaces %}<div class="ppe-note">{{ _("Replacement") }}: {{ _(d.replacement_reason or "") }}</div>{% endif %}</td>
+				<td>{{ sizes | join(" / ") }}</td>
+				<td class="num">{{ frappe.format(d.issued_qty or d.qty, {"fieldtype": "Float"}) }}</td>
+				<td>{{ frappe.utils.format_date(d.issue_date) if d.issue_date else "" }}</td>
+				<td>{{ frappe.utils.format_date(d.expiry_date) if d.expiry_date else _("No expiry") }}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+
+	{% if doc.policy %}
+	<h3>{{ _("Policy") }}: {{ doc.policy }}</h3>
+	<div class="ppe-policy">{{ policy_text or "" }}</div>
+	{% endif %}
+
+	<h3>{{ _("Employee Declaration") }}</h3>
+	<div class="ppe-declaration">
+		<p>{{ _("I, {0}, confirm that I have received the personal protective equipment listed above in good condition and in the correct size.").format(doc.employee_name) }}</p>
+		<ul style="margin:0; padding-left:16px">
+			<li>{{ _("It has been provided free of charge, as required by the Occupational Safety and Health Act, 2007 (sections 6 and 101).") }}</li>
+			<li>{{ _("I have been trained in its correct use, care and storage (section 99).") }}</li>
+			<li>{{ _("I will wear and use it whenever my work requires it (section 13(1)(c)), and report any loss, damage or defect to my supervisor at once.") }}</li>
+			<li>{{ _("I will hand in replaced items and return all PPE when I leave the company.") }}</li>
+		</ul>
+	</div>
+
+	<div class="ppe-signs">
+		<div class="ppe-sign"><div class="line"></div><div class="lbl">{{ _("Employee signature") }}</div></div>
+		<div class="ppe-sign"><div class="line"></div><div class="lbl">{{ _("Date") }}</div></div>
+		<div><div class="ppe-thumb">{{ _("Right thumbprint") }}</div></div>
+	</div>
+	{% set signs = [_("Issued by (store keeper)"), _("Witness (supervisor / safety officer)")] %}
+	{% include "upande_ppe/templates/print/_signs.html" %}
+
+	<div class="ppe-footer"><span>{{ _("Scan the QR code to attach this signed form to {0}.").format(doc.name) }}</span><span>{{ _("Printed") }} {{ frappe.utils.format_datetime(frappe.utils.now_datetime()) }}</span></div>
+</div>
+{% include "upande_ppe/templates/print/_letterhead_footer.html" %}

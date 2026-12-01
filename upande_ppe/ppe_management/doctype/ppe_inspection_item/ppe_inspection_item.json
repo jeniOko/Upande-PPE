@@ -1,0 +1,85 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "checkpoint",
+  "critical",
+  "guidance",
+  "condition",
+  "action",
+  "remarks",
+  "photo"
+ ],
+ "fields": [
+  {
+   "columns": 3,
+   "fieldname": "checkpoint",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Checkpoint",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "description": "A Damaged result here makes the item unfit",
+   "fieldname": "critical",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Mandatory",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "guidance",
+   "fieldtype": "Small Text",
+   "label": "Guidance",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "condition",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Condition",
+   "options": "\nGood\nWorn Out\nDamaged\nNot Applicable"
+  },
+  {
+   "columns": 3,
+   "default": "None",
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Recommended Action",
+   "options": "None\nClean\nRepair\nReplace"
+  },
+  {
+   "columns": 1,
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "photo",
+   "fieldtype": "Attach Image",
+   "label": "Photo"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-19 21:38:49.938525",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Inspection Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

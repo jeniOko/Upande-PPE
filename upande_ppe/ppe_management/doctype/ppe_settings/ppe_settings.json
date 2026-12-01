@@ -1,0 +1,552 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "general_tab",
+  "ppe_item_groups",
+  "route_section",
+  "restrict_ppe_items_to_ppe_route",
+  "cb_route",
+  "ppe_route_bypass_role",
+  "company_tab",
+  "company_defaults",
+  "issue_tab",
+  "approval_settings_section",
+  "ppe_approver_mandatory",
+  "allow_over_kit",
+  "over_kit_allowance",
+  "cb_approval_settings",
+  "early_replacement_warning",
+  "notification_section",
+  "ppe_approval_notification_template",
+  "ppe_approver_change_notification_template",
+  "cb_notification",
+  "ppe_status_notification_template",
+  "store_section",
+  "material_request_action",
+  "warehouse_per_item_row",
+  "cb_store",
+  "purchase_request_action",
+  "automation_section",
+  "allow_opening_entries",
+  "cb_automation",
+  "auto_create_expiry_replacements",
+  "reasons_section",
+  "replacement_reasons",
+  "acknowledgement_tab",
+  "acknowledgement_timing",
+  "acknowledgement_window_days",
+  "cb_ack",
+  "enable_biometric_acknowledgement",
+  "inspection_tab",
+  "auto_create_inspection_schedule",
+  "inspection_interval_percent",
+  "cb_inspection",
+  "early_inspection_days",
+  "schedule_horizon_months",
+  "cleaning_repair_tab",
+  "modules_section",
+  "enable_ppe_cleaning",
+  "cb_modules",
+  "enable_ppe_repair",
+  "service_items_section",
+  "repair_service_item",
+  "cb_service_items",
+  "disposal_service_item",
+  "charges_tab",
+  "enable_ppe_charges",
+  "charge_approver_role",
+  "ppe_deduction_salary_component",
+  "cb_charges",
+  "charge_basis",
+  "max_deduction_installments",
+  "exit_tab",
+  "auto_create_exit_clearance",
+  "ppe_return_rate",
+  "cb_exit",
+  "exit_return_waiting_period",
+  "boarding_section",
+  "onboarding_activity",
+  "cb_boarding",
+  "separation_activity"
+ ],
+ "fields": [
+  {
+   "fieldname": "general_tab",
+   "fieldtype": "Tab Break",
+   "label": "General"
+  },
+  {
+   "description": "Items in these groups, or in child groups under them, are PPE and can go on kits and assignments",
+   "fieldname": "ppe_item_groups",
+   "fieldtype": "Table MultiSelect",
+   "label": "PPE Item Groups",
+   "options": "PPE Item Group"
+  },
+  {
+   "fieldname": "route_section",
+   "fieldtype": "Section Break",
+   "label": "PPE Route"
+  },
+  {
+   "description": "Blocks Material Requests and Stock Entries that issue PPE items unless they come from a PPE document. Transfers between warehouses or branches, receipts and purchases are unaffected.",
+   "fieldname": "restrict_ppe_items_to_ppe_route",
+   "fieldtype": "Check",
+   "label": "Restrict PPE Items to PPE Route"
+  },
+  {
+   "fieldname": "cb_route",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "restrict_ppe_items_to_ppe_route",
+   "description": "Allowed past the restriction, e.g. for stock corrections",
+   "fieldname": "ppe_route_bypass_role",
+   "fieldtype": "Link",
+   "label": "PPE Route Bypass Role",
+   "options": "Role",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "company_tab",
+   "fieldtype": "Tab Break",
+   "label": "Company Defaults"
+  },
+  {
+   "fieldname": "company_defaults",
+   "fieldtype": "Table",
+   "label": "Company Defaults",
+   "options": "PPE Company Default"
+  },
+  {
+   "fieldname": "issue_tab",
+   "fieldtype": "Tab Break",
+   "label": "Issue & Replacement"
+  },
+  {
+   "fieldname": "approval_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "description": "Set approvers on the Employee (PPE Approver) or on the Department (PPE Approver table).",
+   "fieldname": "ppe_approver_mandatory",
+   "fieldtype": "Check",
+   "label": "PPE Approver Mandatory in PPE Assignment",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Off: a request that would leave the employee holding more than their PPE Kit allows cannot be saved; raise a Replacement for worn, lost or damaged items instead. On: it goes to the approver, flagged.",
+   "fieldname": "allow_over_kit",
+   "fieldtype": "Check",
+   "label": "Allow Requests Over the Kit",
+   "show_description_on_click": 1
+  },
+  {
+   "depends_on": "allow_over_kit",
+   "description": "How far above the kit a request may go, e.g. 50: a kit of 2 allows up to 3. Above it the request cannot be saved. Blank: no limit, only flagged for the approver.",
+   "fieldname": "over_kit_allowance",
+   "fieldtype": "Percent",
+   "label": "Over-Kit Allowance (%)",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_approval_settings",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "50",
+   "description": "Replacements made before this share of the item's life has passed are flagged for the approver",
+   "fieldname": "early_replacement_warning",
+   "fieldtype": "Percent",
+   "label": "Early Replacement Warning (% of Lifespan Used)",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "notification_section",
+   "fieldtype": "Section Break",
+   "label": "Email Templates (Follow via Email)"
+  },
+  {
+   "description": "Emailed to the PPE Approver when a request reaches them (Follow via Email)",
+   "fieldname": "ppe_approval_notification_template",
+   "fieldtype": "Link",
+   "label": "Approval Request",
+   "options": "Email Template",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Emailed to the previous PPE Approver when a request moves to someone else (Follow via Email)",
+   "fieldname": "ppe_approver_change_notification_template",
+   "fieldtype": "Link",
+   "label": "Approver Changed",
+   "options": "Email Template",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_notification",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Emailed to the employee and requester when a request is approved or rejected",
+   "fieldname": "ppe_status_notification_template",
+   "fieldtype": "Link",
+   "label": "Approved or Rejected",
+   "options": "Email Template",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "store_section",
+   "fieldtype": "Section Break",
+   "label": "Store Requests"
+  },
+  {
+   "default": "Create and Submit",
+   "description": "Raised for the store when a PPE Assignment is approved. Create as Draft leaves it unsubmitted and notifies the PPE Approver to review and submit it.",
+   "fieldname": "material_request_action",
+   "fieldtype": "Select",
+   "label": "Material Request on Approval",
+   "options": "Create and Submit\nCreate as Draft\nDo Not Create"
+  },
+  {
+   "description": "On: each line of a PPE Assignment can come from its own warehouse. Off: every line uses the Issue Warehouse and the column is hidden.",
+   "fieldname": "warehouse_per_item_row",
+   "fieldtype": "Check",
+   "label": "Warehouse per Item Row"
+  },
+  {
+   "fieldname": "cb_store",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Create and Submit",
+   "description": "Raised when the issue warehouse is short. Create as Draft leaves it unsubmitted and notifies the PPE Approver.",
+   "fieldname": "purchase_request_action",
+   "fieldtype": "Select",
+   "label": "Purchase Material Request on Shortage",
+   "options": "Create and Submit\nCreate as Draft\nDo Not Create"
+  },
+  {
+   "fieldname": "automation_section",
+   "fieldtype": "Section Break",
+   "label": "Opening Entries & Expiry"
+  },
+  {
+   "description": "Lets PPE Managers record PPE issued before go-live on a PPE Assignment (Opening Entry). Switch off once the offline records are in.",
+   "fieldname": "allow_opening_entries",
+   "fieldtype": "Check",
+   "label": "Allow Opening Entries",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_automation",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The daily job drafts a Replacement assignment for each holding that expires",
+   "fieldname": "auto_create_expiry_replacements",
+   "fieldtype": "Check",
+   "label": "Auto-create Replacement Drafts on Expiry",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "reasons_section",
+   "fieldtype": "Section Break",
+   "label": "Replacement Reasons"
+  },
+  {
+   "description": "A reason already used on a submitted document can be disabled but not renamed or removed, so reports by reason never shift.",
+   "fieldname": "replacement_reasons",
+   "fieldtype": "Table",
+   "label": "Replacement Reasons",
+   "options": "PPE Replacement Reason"
+  },
+  {
+   "fieldname": "acknowledgement_tab",
+   "fieldtype": "Tab Break",
+   "label": "Acknowledgement"
+  },
+  {
+   "default": "After Issue",
+   "fieldname": "acknowledgement_timing",
+   "fieldtype": "Select",
+   "label": "Acknowledgement Timing",
+   "options": "Before Issue\nAfter Issue"
+  },
+  {
+   "default": "3",
+   "depends_on": "eval:doc.acknowledgement_timing=='After Issue'",
+   "description": "Overdue acknowledgements are escalated by the daily job",
+   "fieldname": "acknowledgement_window_days",
+   "fieldtype": "Int",
+   "label": "Acknowledgement Window (Days)",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_ack",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Requires Upande TA. A verified biometric punch on the PPE Issue stock entry acknowledges the assignment.",
+   "fieldname": "enable_biometric_acknowledgement",
+   "fieldtype": "Check",
+   "label": "Enable Biometric Acknowledgement",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "inspection_tab",
+   "fieldtype": "Tab Break",
+   "label": "Inspection"
+  },
+  {
+   "fieldname": "auto_create_inspection_schedule",
+   "fieldtype": "Check",
+   "label": "Auto-create Inspection Schedule on Issue"
+  },
+  {
+   "default": "25",
+   "description": "Schedules created on issue: 25% checks a 1-year item at 3, 6 and 9 months. No check is scheduled at expiry; the item is replaced then.",
+   "fieldname": "inspection_interval_percent",
+   "fieldtype": "Percent",
+   "label": "Inspect Every (% of Lifespan)",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_inspection",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "How many days before its Due Date a scheduled inspection can be done. 0: only on or after the Due Date. Until then it can only be rescheduled.",
+   "fieldname": "early_inspection_days",
+   "fieldtype": "Int",
+   "label": "Early Inspection Window (Days)",
+   "non_negative": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "default": "12",
+   "description": "Items with no lifespan are scheduled as if they lasted this long",
+   "fieldname": "schedule_horizon_months",
+   "fieldtype": "Int",
+   "label": "Lifespan for Items Without Expiry (Months)",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cleaning_repair_tab",
+   "fieldtype": "Tab Break",
+   "label": "Cleaning & Repair"
+  },
+  {
+   "fieldname": "modules_section",
+   "fieldtype": "Section Break",
+   "label": "Features"
+  },
+  {
+   "description": "Shows PPE Cleaning and the roster; turns on the In Cleaning holding status",
+   "fieldname": "enable_ppe_cleaning",
+   "fieldtype": "Check",
+   "label": "Enable PPE Cleaning",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_modules",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Shows PPE Repair and the Send for Repair buttons; turns on the In Repair holding status",
+   "fieldname": "enable_ppe_repair",
+   "fieldtype": "Check",
+   "label": "Enable PPE Repair",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Non-stock items used when procurement buys a repair or disposal service",
+   "fieldname": "service_items_section",
+   "fieldtype": "Section Break",
+   "label": "Service Items"
+  },
+  {
+   "depends_on": "enable_ppe_repair",
+   "description": "Non-stock item used on purchase requests for external repair services",
+   "fieldname": "repair_service_item",
+   "fieldtype": "Link",
+   "label": "Repair Service Item",
+   "options": "Item",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_service_items",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Non-stock item used on purchase requests for PPE disposal services",
+   "fieldname": "disposal_service_item",
+   "fieldtype": "Link",
+   "label": "Disposal Service Item",
+   "options": "Item",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "charges_tab",
+   "fieldtype": "Tab Break",
+   "label": "Cost Recovery"
+  },
+  {
+   "description": "OSHA 2007 s.6 bars deductions for PPE provided under the Act. Switch on only after the client's HR or legal advisor confirms charges for loss or damage through the employee's own fault, after show-cause (Employment Act s.19).",
+   "fieldname": "enable_ppe_charges",
+   "fieldtype": "Check",
+   "label": "Enable PPE Charges"
+  },
+  {
+   "default": "HR Manager",
+   "depends_on": "enable_ppe_charges",
+   "fieldname": "charge_approver_role",
+   "fieldtype": "Link",
+   "label": "Charge Approver Role",
+   "mandatory_depends_on": "enable_ppe_charges",
+   "options": "Role"
+  },
+  {
+   "depends_on": "enable_ppe_charges",
+   "fieldname": "ppe_deduction_salary_component",
+   "fieldtype": "Link",
+   "label": "PPE Deduction Salary Component",
+   "options": "Salary Component"
+  },
+  {
+   "fieldname": "cb_charges",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Remaining Life Value",
+   "depends_on": "enable_ppe_charges",
+   "fieldname": "charge_basis",
+   "fieldtype": "Select",
+   "label": "Charge Basis",
+   "options": "Remaining Life Value\nFull Cost"
+  },
+  {
+   "default": "3",
+   "depends_on": "enable_ppe_charges",
+   "fieldname": "max_deduction_installments",
+   "fieldtype": "Int",
+   "label": "Max Deduction Installments"
+  },
+  {
+   "fieldname": "exit_tab",
+   "fieldtype": "Tab Break",
+   "label": "Exit Clearance"
+  },
+  {
+   "description": "Draft on Employee Separation, relieving date or status Left",
+   "fieldname": "auto_create_exit_clearance",
+   "fieldtype": "Check",
+   "label": "Auto Create Exit Clearance",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "Zero",
+   "description": "Rate for reusable items received back into stock",
+   "fieldname": "ppe_return_rate",
+   "fieldtype": "Select",
+   "label": "PPE Return Rate",
+   "options": "Zero\nRemaining Value",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_exit",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "7",
+   "description": "Before open rows can be set to Not Returned",
+   "fieldname": "exit_return_waiting_period",
+   "fieldtype": "Int",
+   "label": "Exit Return Waiting Period (Days)",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "The activity in your Employee Onboarding / Separation Template that this app keeps up to date. Its task moves to Working when the PPE work starts and to Completed when it is done.",
+   "fieldname": "boarding_section",
+   "fieldtype": "Section Break",
+   "label": "HR Activities"
+  },
+  {
+   "description": "Activity name, or part of it, e.g. PPE Issue. Completed when the initial PPE is fully issued. Blank: onboarding is not updated.",
+   "fieldname": "onboarding_activity",
+   "fieldtype": "Data",
+   "label": "Onboarding Activity",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_boarding",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Activity name, or part of it, e.g. PPE Clearance. Completed when the exit clearance is Cleared or Closed. Blank: separation is not updated.",
+   "fieldname": "separation_activity",
+   "fieldtype": "Data",
+   "label": "Separation Activity",
+   "show_description_on_click": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-01 23:27:33.765557",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

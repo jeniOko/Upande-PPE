@@ -1,0 +1,47 @@
+{% include "upande_ppe/templates/print/_style.html" %}
+{% include "upande_ppe/templates/print/_letterhead.html" %}
+{%- set currency = frappe.db.get_value("Company", doc.company, "default_currency") -%}
+<div class="ppe-print">
+	<div class="ppe-head">
+		<div>
+			<h2>{{ _("PPE Clearance Form") }}</h2>
+			<div class="ppe-ref">{{ doc.company }} · {{ doc.name }} · {{ _(doc.status) }}</div>
+		</div>
+		<div class="ppe-qr">{{ qr_svg(doc.name) }}<div>{{ doc.name }}</div></div>
+	</div>
+	<table class="ppe-kv">
+		<tr><td class="k">{{ _("Employee") }}</td><td><b>{{ doc.employee_name }}</b> ({{ doc.employee }})</td>
+			<td class="k">{{ _("Department") }}</td><td>{{ doc.department or "" }}</td></tr>
+		<tr><td class="k">{{ _("Designation") }}</td><td>{{ doc.designation or "" }}</td>
+			<td class="k">{{ _("Relieving Date") }}</td><td>{{ frappe.utils.format_date(doc.relieving_date) if doc.relieving_date else "" }}</td></tr>
+		<tr><td class="k">{{ _("Separation") }}</td><td>{{ doc.employee_separation or "" }}</td>
+			<td class="k">{{ _("Received By") }}</td><td>{{ frappe.db.get_value("Employee", doc.received_by, "employee_name") if doc.received_by else "" }}</td></tr>
+	</table>
+
+	<h3>{{ _("Items Held") }}</h3>
+	<table class="ppe-grid">
+		<thead><tr><th>#</th><th>{{ _("Item") }}</th><th class="num">{{ _("Qty") }}</th><th>{{ _("Issued") }}</th><th>{{ _("Location") }}</th>
+			<th class="num">{{ _("Remaining Value") }}</th><th>{{ _("Outcome") }}</th><th>{{ _("Condition / Remarks") }}</th></tr></thead>
+		<tbody>
+		{% for d in doc.items %}
+			<tr>
+				<td>{{ d.idx }}</td><td>{{ d.item_name }}</td>
+				<td class="num">{{ frappe.format(d.qty, {"fieldtype": "Float"}) }}</td>
+				<td>{{ frappe.utils.format_date(d.issue_date) if d.issue_date else "" }}</td>
+				<td>{{ _(d.current_location or "") }}</td>
+				<td class="num">{{ frappe.utils.fmt_money(d.remaining_value, currency=currency) }}</td>
+				<td><b>{{ _(d.return_outcome) if d.return_outcome else _("Open") }}</b></td>
+				<td>{{ d.condition_remarks or "" }}{% if d.write_off_reason %}<div class="ppe-note">{{ _("Written off") }}: {{ d.write_off_reason }}</div>{% endif %}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	<p class="ppe-total">{{ _("Amount to Recover") }}: {{ frappe.utils.fmt_money(doc.amount_to_recover, currency=currency) }}
+		{% if doc.charge_status %}<span class="ppe-note">({{ _(doc.charge_status) }})</span>{% endif %}</p>
+	<p class="ppe-note">{{ _("Any amount is recovered only after the show-cause step and with the employee's signed consent (Employment Act, section 19).") }}</p>
+
+	{% set signs = [_("Employee signature and date"), _("Store keeper signature and date"), _("HR signature and date")] %}
+	{% include "upande_ppe/templates/print/_signs.html" %}
+	<div class="ppe-footer"><span>{{ doc.name }}</span><span>{{ _("Printed") }} {{ frappe.utils.format_datetime(frappe.utils.now_datetime()) }}</span></div>
+</div>
+{% include "upande_ppe/templates/print/_letterhead_footer.html" %}

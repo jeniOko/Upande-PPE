@@ -1,0 +1,105 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "issue_warehouse",
+  "disposal_warehouse",
+  "default_cost_center",
+  "cb_accounts",
+  "ppe_expense_account",
+  "employee_recovery_receivable_account",
+  "ppe_recovery_account",
+  "ppe_policy"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "description": "Optional. Leave blank where the company issues from several stores; each assignment then picks its own.",
+   "fieldname": "issue_warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Default Issue Warehouse",
+   "options": "Warehouse",
+   "show_description_on_click": 1
+  },
+  {
+   "columns": 2,
+   "description": "Quantity only; items arrive here at zero value",
+   "fieldname": "disposal_warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Disposal Warehouse",
+   "options": "Warehouse",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Used when neither the employee nor their department has a Payroll Cost Center",
+   "fieldname": "default_cost_center",
+   "fieldtype": "Link",
+   "label": "Default Cost Center",
+   "options": "Cost Center",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_accounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "fieldname": "ppe_expense_account",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "PPE Expense Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "employee_recovery_receivable_account",
+   "fieldtype": "Link",
+   "label": "Employee Recovery Receivable Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "ppe_recovery_account",
+   "fieldtype": "Link",
+   "label": "PPE Recovery Account",
+   "options": "Account"
+  },
+  {
+   "columns": 2,
+   "description": "Publish a new version as a new record; each assignment keeps the version that was acknowledged",
+   "fieldname": "ppe_policy",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "PPE Policy",
+   "options": "Terms and Conditions",
+   "show_description_on_click": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-01 22:40:38.610693",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Company Default",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

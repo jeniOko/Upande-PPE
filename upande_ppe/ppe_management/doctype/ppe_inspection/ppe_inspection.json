@@ -1,0 +1,405 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "naming_series:",
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "inspection_type",
+  "employee",
+  "employee_name",
+  "company",
+  "ppe_assignment",
+  "ppe_assignment_item",
+  "item_code",
+  "item_name",
+  "cb1",
+  "scheduled_date",
+  "inspection_date",
+  "inspector",
+  "inspector_name",
+  "outcome",
+  "suggested_outcome",
+  "holdings_section",
+  "get_holdings",
+  "holdings",
+  "schedule_section",
+  "recurrence",
+  "is_planned",
+  "inspection_template",
+  "cb_src",
+  "source_doctype",
+  "source_name",
+  "checkpoints_section",
+  "checkpoints",
+  "findings_section",
+  "wearing_ppe_at_inspection",
+  "replacement_reason",
+  "mark_for_disposal",
+  "cb_find",
+  "remarks",
+  "follow_up_section",
+  "replacement_assignment",
+  "ppe_repair",
+  "cb_follow",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "default": "PPE-INS-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "PPE-INS-.YYYY.-",
+   "print_hide": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "Standard Check",
+   "description": "Standard Check: everything the employee holds, checked item by item; this is where replacements are decided. Scheduled Check: one item against its template's checkpoints, from an inspection schedule.",
+   "fieldname": "inspection_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Inspection Type",
+   "options": "Standard Check\nScheduled Check",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check'",
+   "description": "Filled in from the item picked with Get Items From > PPE Assignment",
+   "fieldname": "ppe_assignment",
+   "fieldtype": "Link",
+   "label": "PPE Assignment",
+   "options": "PPE Assignment",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "ppe_assignment_item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Holding Row"
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check'",
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Item Code",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check'",
+   "fetch_from": "item_code.item_name",
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "When the check is due. Set a future date to schedule it; leave blank for a check done now.",
+   "fieldname": "scheduled_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Due Date",
+   "search_index": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "inspection_date",
+   "fieldtype": "Date",
+   "label": "Inspected On"
+  },
+  {
+   "fieldname": "inspector",
+   "fieldtype": "Link",
+   "label": "Inspector",
+   "options": "Employee"
+  },
+  {
+   "fetch_from": "inspector.employee_name",
+   "fieldname": "inspector_name",
+   "fieldtype": "Data",
+   "label": "Inspector Name",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 0,
+   "default": "Draft",
+   "fieldname": "outcome",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Outcome",
+   "no_copy": 1,
+   "options": "Draft\nFit for Use\nFit – Monitor\nUnfit – Replace\nCancelled"
+  },
+  {
+   "fieldname": "suggested_outcome",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Suggested Outcome",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Standard Check'",
+   "fieldname": "holdings_section",
+   "fieldtype": "Section Break",
+   "label": "PPE Held by the Employee"
+  },
+  {
+   "depends_on": "eval:doc.docstatus==0",
+   "fieldname": "get_holdings",
+   "fieldtype": "Button",
+   "label": "Get Employee's PPE"
+  },
+  {
+   "description": "Record each item's condition where it can be checked (it may be lost or not presented). The Recommended Action decides what follows: items marked Replace go into one draft Replacement assignment when you submit.",
+   "fieldname": "holdings",
+   "fieldtype": "Table",
+   "label": "Items",
+   "mandatory_depends_on": "eval:doc.inspection_type=='Standard Check'",
+   "options": "PPE Inspection Holding"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check'",
+   "fieldname": "schedule_section",
+   "fieldtype": "Section Break",
+   "label": "Schedule & Template"
+  },
+  {
+   "default": "None",
+   "description": "On submit, plan the next check: PPE Lifespan (set on issue) or the template's Frequency.",
+   "fieldname": "recurrence",
+   "fieldtype": "Select",
+   "label": "Repeat",
+   "options": "None\nPPE Lifespan\nTemplate Frequency",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Created by the app on issue or after the previous check",
+   "fieldname": "is_planned",
+   "fieldtype": "Check",
+   "label": "Planned",
+   "no_copy": 1,
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "inspection_template",
+   "fieldtype": "Link",
+   "label": "Inspection Template",
+   "options": "PPE Inspection Template"
+  },
+  {
+   "fieldname": "cb_src",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "source_doctype",
+   "fieldtype": "Link",
+   "label": "Source Document Type",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Source Document",
+   "options": "source_doctype",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check'",
+   "fieldname": "checkpoints_section",
+   "fieldtype": "Section Break",
+   "label": "Checkpoints"
+  },
+  {
+   "fieldname": "checkpoints",
+   "fieldtype": "Table",
+   "label": "Checkpoints",
+   "options": "PPE Inspection Item"
+  },
+  {
+   "fieldname": "findings_section",
+   "fieldtype": "Section Break",
+   "label": "Findings"
+  },
+  {
+   "description": "Evidence for OSHA s.13",
+   "fieldname": "wearing_ppe_at_inspection",
+   "fieldtype": "Select",
+   "label": "Wearing PPE at Inspection",
+   "options": "\nYes\nPartially\nNo",
+   "show_description_on_click": 1
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check' && doc.outcome=='Unfit – Replace'",
+   "fieldname": "replacement_reason",
+   "fieldtype": "Autocomplete",
+   "label": "Replacement Reason",
+   "mandatory_depends_on": "eval:doc.inspection_type=='Scheduled Check' && doc.outcome=='Unfit – Replace'"
+  },
+  {
+   "depends_on": "eval:doc.inspection_type=='Scheduled Check' && doc.outcome=='Unfit – Replace'",
+   "fieldname": "mark_for_disposal",
+   "fieldtype": "Check",
+   "label": "Mark For Disposal"
+  },
+  {
+   "fieldname": "cb_find",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "follow_up_section",
+   "fieldtype": "Section Break",
+   "label": "Follow-up"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "replacement_assignment",
+   "fieldtype": "Link",
+   "label": "Replacement Assignment",
+   "no_copy": 1,
+   "options": "PPE Assignment",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "ppe_repair",
+   "fieldtype": "Link",
+   "label": "Ppe Repair",
+   "no_copy": 1,
+   "options": "PPE Repair",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_follow",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "PPE Inspection",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-11-19 21:30:24.159267",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Inspection",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User",
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "employee_name,item_code,outcome",
+ "sort_field": "inspection_date",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "employee_name",
+ "track_changes": 1
+}

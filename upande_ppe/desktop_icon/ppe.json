@@ -1,0 +1,21 @@
+{
+ "app": "upande_ppe",
+ "creation": "2026-10-30 21:13:20.458497",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "hard-hat",
+ "icon_type": "Link",
+ "idx": 1,
+ "label": "PPE",
+ "link_to": "PPE Management",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-10-30 21:13:20.458497",
+ "modified_by": "Administrator",
+ "name": "PPE",
+ "owner": "Administrator",
+ "parent_icon": "PPE Management",
+ "restrict_removal": 0,
+ "roles": [],
+ "standard": 1
+}

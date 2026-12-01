@@ -1,0 +1,4 @@
+<p>The PPE request {{ name }} for <b>{{ employee_name }}</b> is now with
+<b>{{ ppe_approver_name or ppe_approver }}</b> for approval{% if previous_approver_name %}, instead of {{ previous_approver_name }}{% endif %}.</p>
+<p>No action is needed from you on this request any more.</p>
+<p><a href="{{ link }}">Open {{ name }}</a></p>

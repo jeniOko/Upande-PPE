@@ -1,0 +1,27 @@
+{% include "upande_ppe/templates/print/_style.html" %}
+{% include "upande_ppe/templates/print/_letterhead.html" %}
+{%- set currency = frappe.db.get_value("Company", doc.company, "default_currency") -%}
+{%- set charge_lines = get_charge_lines(doc) -%}
+<div class="ppe-print">
+	{% set title = _("Show-Cause Letter: PPE Loss or Damage") %}
+	{% include "upande_ppe/templates/print/_charge_head.html" %}
+
+	<p style="margin-top:12px">{{ _("Date") }}: <b>{{ frappe.utils.format_date(doc.show_cause_date or frappe.utils.nowdate()) }}</b></p>
+	<p>{{ _("Dear {0},").format(doc.employee_name) }}</p>
+	<p>{{ _("Our records show that the personal protective equipment listed below was lost or damaged, or needed replacement or repair earlier than expected, for the reasons given.") }}</p>
+
+	{% include "upande_ppe/templates/print/_charge_lines.html" %}
+
+	<p>{{ _("The company is considering recovering {0} from you for this. Before any decision is made, you are invited to explain in writing how the loss or damage happened and why the cost should not be recovered from you.").format("<b>" ~ frappe.utils.fmt_money(doc.computed_amount, currency=currency) ~ "</b>") }}</p>
+	<p>{{ _("Please give your written response to Human Resources within <b>three (3) working days</b> of the date of this letter. You may be accompanied by a colleague or representative of your choice when discussing it.") }}</p>
+
+	<div class="ppe-declaration">
+		{{ _("PPE that the company must provide under the Occupational Safety and Health Act, 2007 is free of charge (sections 6 and 101). A charge can only be considered where loss or damage was caused through your own fault, and only with your written consent (Employment Act, section 19). If no fault is found, nothing will be recovered.") }}
+	</div>
+
+	{% set signs = [_("For Human Resources (name, signature, date)"), _("Received by employee (signature, date)")] %}
+	{% include "upande_ppe/templates/print/_signs.html" %}
+
+	<div class="ppe-footer"><span>{{ doc.name }}</span><span>{{ _("Printed") }} {{ frappe.utils.format_datetime(frappe.utils.now_datetime()) }}</span></div>
+</div>
+{% include "upande_ppe/templates/print/_letterhead_footer.html" %}

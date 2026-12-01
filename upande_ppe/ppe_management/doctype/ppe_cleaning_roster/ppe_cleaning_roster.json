@@ -1,0 +1,230 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:roster_name",
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "roster_name",
+  "company",
+  "enabled",
+  "cb1",
+  "cleaned_by",
+  "cleaner",
+  "cleaner_name",
+  "service_provider",
+  "rate_per_item",
+  "cycle_section",
+  "frequency",
+  "collection_day",
+  "cb_cycle",
+  "turnaround_days",
+  "create_days_before",
+  "cb_cycle2",
+  "last_collection_date",
+  "next_collection_date",
+  "lines_section",
+  "lines"
+ ],
+ "fields": [
+  {
+   "description": "e.g. Greenhouse Overalls – Weekly",
+   "fieldname": "roster_name",
+   "fieldtype": "Data",
+   "label": "Roster Name",
+   "reqd": 1,
+   "show_description_on_click": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Internal",
+   "fieldname": "cleaned_by",
+   "fieldtype": "Select",
+   "label": "Cleaned By",
+   "options": "Internal\nExternal Service",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.cleaned_by=='Internal'",
+   "fieldname": "cleaner",
+   "fieldtype": "Link",
+   "label": "Cleaner",
+   "options": "Employee"
+  },
+  {
+   "depends_on": "eval:doc.cleaned_by=='Internal' && doc.cleaner",
+   "fetch_from": "cleaner.employee_name",
+   "fieldname": "cleaner_name",
+   "fieldtype": "Data",
+   "label": "Cleaner Name",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.cleaned_by=='External Service'",
+   "fieldname": "service_provider",
+   "fieldtype": "Link",
+   "label": "Service Provider",
+   "mandatory_depends_on": "eval:doc.cleaned_by=='External Service'",
+   "options": "Supplier"
+  },
+  {
+   "depends_on": "eval:doc.cleaned_by=='External Service'",
+   "fieldname": "rate_per_item",
+   "fieldtype": "Currency",
+   "label": "Rate Per Item",
+   "options": "Company:company:default_currency"
+  },
+  {
+   "fieldname": "cycle_section",
+   "fieldtype": "Section Break",
+   "label": "Cycle"
+  },
+  {
+   "default": "Weekly",
+   "fieldname": "frequency",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Frequency",
+   "options": "Weekly\nFortnightly\nMonthly",
+   "reqd": 1
+  },
+  {
+   "default": "Monday",
+   "fieldname": "collection_day",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Collection Day",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb_cycle",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "2",
+   "description": "Sets the Expected Return Date",
+   "fieldname": "turnaround_days",
+   "fieldtype": "Int",
+   "label": "Turnaround (Days)",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "1",
+   "description": "How early the draft appears",
+   "fieldname": "create_days_before",
+   "fieldtype": "Int",
+   "label": "Create Days Before",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_cycle2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_collection_date",
+   "fieldtype": "Date",
+   "label": "Last Collection Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "next_collection_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Next Collection Date",
+   "read_only": 1
+  },
+  {
+   "description": "Any mix. Blank columns match any.",
+   "fieldname": "lines_section",
+   "fieldtype": "Section Break",
+   "label": "Who and What"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "PPE Cleaning Roster Line",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-19 10:23:22.993693",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Cleaning Roster",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User",
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "roster_name",
+ "track_changes": 1
+}

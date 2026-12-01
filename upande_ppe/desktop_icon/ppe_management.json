@@ -1,0 +1,20 @@
+{
+ "app": "upande_ppe",
+ "creation": "2026-10-30 21:13:20.458497",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon_type": "App",
+ "idx": 1,
+ "label": "PPE Management",
+ "link": "/desk/ppe",
+ "link_type": "External",
+ "logo_url": "/assets/upande_ppe/images/ppe.svg",
+ "modified": "2026-10-30 21:13:20.458497",
+ "modified_by": "Administrator",
+ "name": "PPE Management",
+ "owner": "Administrator",
+ "restrict_removal": 0,
+ "roles": [],
+ "standard": 1
+}

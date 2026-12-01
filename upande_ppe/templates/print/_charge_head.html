@@ -1,0 +1,14 @@
+{#- Common header for charge letters: expects `title` -#}
+<div class="ppe-head">
+	<div>
+		<h2>{{ title }}</h2>
+		<div class="ppe-ref">{{ doc.company }} · {{ _(doc.doctype) }} {{ doc.name }}</div>
+	</div>
+	<div class="ppe-qr">{{ qr_svg(doc.name) }}<div>{{ doc.name }}</div></div>
+</div>
+<table class="ppe-kv">
+	<tr><td class="k">{{ _("To") }}</td><td><b>{{ doc.employee_name }}</b> ({{ doc.employee }})</td>
+		<td class="k">{{ _("Department") }}</td><td>{{ doc.department or frappe.db.get_value("Employee", doc.employee, "department") or "" }}</td></tr>
+	<tr><td class="k">{{ _("Designation") }}</td><td>{{ doc.designation or frappe.db.get_value("Employee", doc.employee, "designation") or "" }}</td>
+		<td class="k">{{ _("Reference") }}</td><td>{{ doc.name }}</td></tr>
+</table>

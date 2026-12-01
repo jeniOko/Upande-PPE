@@ -1,0 +1,226 @@
+/* PPE Management: small additions on top of the Frappe design system */
+
+.ppe-pill {
+	white-space: nowrap;
+}
+
+.ppe-activity table td,
+.ppe-activity table th {
+	font-size: var(--text-sm);
+	vertical-align: top;
+}
+
+.ppe-activity table th {
+	color: var(--text-muted);
+	font-weight: 500;
+	border-top: none;
+}
+
+.ppe-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--padding-sm);
+	margin-bottom: var(--margin-md);
+}
+
+.ppe-summary .ppe-stat {
+	flex: 1 1 140px;
+	padding: var(--padding-sm) var(--padding-md);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--fg-color);
+}
+
+.ppe-summary .ppe-stat .ppe-stat-value {
+	font-size: var(--text-xl);
+	font-weight: 600;
+	color: var(--text-color);
+}
+
+.ppe-summary .ppe-stat .ppe-stat-label {
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.ppe-flags {
+	border-left: 3px solid var(--orange-500);
+	background: var(--bg-orange);
+	padding: var(--padding-sm) var(--padding-md);
+	border-radius: var(--border-radius);
+	margin-bottom: var(--margin-sm);
+	font-size: var(--text-sm);
+}
+
+.ppe-flags.ppe-flags-ok {
+	border-left-color: var(--green-500);
+	background: var(--bg-green);
+}
+
+.ppe-flags-title {
+	font-weight: 600;
+	font-size: var(--text-base);
+	margin-bottom: var(--margin-sm);
+	display: flex;
+	align-items: center;
+	gap: var(--margin-sm);
+}
+
+.ppe-flags-count {
+	font-weight: 500;
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	background: var(--fg-color);
+	border-radius: 10px;
+	padding: 1px 8px;
+}
+
+.ppe-flags-card {
+	background: var(--fg-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	overflow: hidden;
+	margin-bottom: var(--margin-sm);
+}
+
+.ppe-flags-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+}
+
+.ppe-flags-table th {
+	font-weight: 500;
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	background: var(--subtle-fg, var(--gray-50));
+	border-bottom: 1px solid var(--border-color);
+	padding: 8px 12px;
+	white-space: nowrap;
+}
+
+.ppe-flags-table td {
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--border-color);
+	vertical-align: middle;
+}
+
+.ppe-flags-table tbody tr:last-child td {
+	border-bottom: none;
+}
+
+.ppe-flags-table .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.ppe-flags-table .strong {
+	font-weight: 600;
+	color: var(--text-color);
+}
+
+.ppe-flags-table .ppe-item {
+	color: var(--text-color);
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ppe-over {
+	color: var(--red-600, #c62828);
+	font-weight: 600;
+}
+
+.ppe-flags-hint {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	line-height: 1.5;
+}
+
+.ppe-flags ul {
+	margin: var(--margin-xs) 0 0;
+	padding-left: 1.2em;
+}
+
+.ppe-pick-table table td,
+.ppe-pick-table table th {
+	font-size: var(--text-sm);
+}
+
+.ppe-empty {
+	padding: var(--padding-md) 0;
+}
+
+/* PPE sidebar: plain text menu. Frappe gives every item without an icon a "list"
+   placeholder; hide only that, so icons the sidebar sets on purpose (PPE Settings) still
+   render. Other apps keep their icons. */
+[data-title="PPE Management"] .standard-sidebar-item .sidebar-item-icon[item-icon="list"] {
+	display: none;
+}
+
+/* ── PPE Activity timeline ─────────────────────────────────────────────── */
+.ppe-activity .ppe-act-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ppe-activity .ppe-act-count { opacity: .7; margin-left: 2px; }
+.ppe-activity .ppe-act-day {
+	font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+	color: var(--text-muted); margin: 14px 0 6px;
+}
+.ppe-activity .ppe-act-list { border-left: 2px solid var(--border-color); margin-left: 6px; padding-left: 0; }
+.ppe-activity .ppe-act-entry { position: relative; display: flex; gap: 10px; padding: 6px 0 10px 16px; }
+.ppe-activity .ppe-act-dot {
+	position: absolute; left: -7px; top: 10px; width: 12px; height: 12px; border-radius: 50%;
+	border: 2px solid var(--card-bg, #fff); background: var(--gray-500);
+}
+.ppe-activity .ppe-act-dot.blue { background: var(--blue-500); }
+.ppe-activity .ppe-act-dot.purple { background: var(--purple-500); }
+.ppe-activity .ppe-act-dot.cyan { background: var(--cyan-500); }
+.ppe-activity .ppe-act-dot.green { background: var(--green-500); }
+.ppe-activity .ppe-act-dot.orange { background: var(--orange-500); }
+.ppe-activity .ppe-act-body { flex: 1; min-width: 0; }
+.ppe-activity .ppe-act-title { font-size: var(--text-base); }
+.ppe-activity .ppe-act-status { margin-top: 3px; }
+.ppe-activity .ppe-act-remarks { font-size: var(--text-sm); color: var(--text-color); margin-top: 3px; }
+.ppe-activity .ppe-act-meta { font-size: var(--text-xs); color: var(--text-muted); margin-top: 3px; }
+.ppe-activity .ppe-act-more { margin: 4px 0 0 16px; }
+
+/* ── PPE Assignment journey ────────────────────────────────────────────── */
+.ppe-journey .ppe-track { display: flex; gap: 0; margin: 6px 0 4px; overflow-x: auto; }
+.ppe-journey .ppe-step { flex: 1; min-width: 110px; position: relative; text-align: center; padding: 0 6px; }
+.ppe-journey .ppe-step::before {
+	content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 2px; background: var(--border-color);
+}
+.ppe-journey .ppe-step:first-child::before { display: none; }
+.ppe-journey .ppe-step.done::before, .ppe-journey .ppe-step.current::before { background: var(--green-500); }
+.ppe-journey .ppe-step-dot {
+	position: relative; z-index: 1; width: 28px; height: 28px; margin: 0 auto 6px; border-radius: 50%;
+	border: 2px solid var(--gray-400); background: var(--card-bg, #fff); line-height: 24px; font-weight: 700; font-size: 13px; color: #fff;
+}
+.ppe-journey .ppe-step.done .ppe-step-dot { background: var(--green-500); border-color: var(--green-500); }
+.ppe-journey .ppe-step.current .ppe-step-dot { border-color: var(--blue-500); color: var(--blue-500); box-shadow: 0 0 0 4px var(--blue-100); }
+.ppe-journey .ppe-step.failed .ppe-step-dot { background: var(--red-500); border-color: var(--red-500); }
+.ppe-journey .ppe-step.skipped .ppe-step-dot { background: var(--gray-300); border-color: var(--gray-300); color: var(--gray-600); }
+.ppe-journey .ppe-step-label { font-weight: 600; font-size: var(--text-sm); }
+.ppe-journey .ppe-step.pending .ppe-step-label, .ppe-journey .ppe-step.skipped .ppe-step-label { color: var(--text-muted); font-weight: 500; }
+.ppe-journey .ppe-step-meta { font-size: var(--text-xs); color: var(--text-muted); }
+.ppe-journey .ppe-journey-title { font-weight: 600; margin-bottom: 8px; }
+.ppe-journey .ppe-journey-sub { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border-color); }
+
+/* ── report pop-up (View menus) ────────────────────────────────────────── */
+.ppe-preview-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.ppe-preview-stat { border: 1px solid var(--border-color); border-radius: var(--border-radius-md, 8px); padding: 8px 14px; min-width: 120px; }
+.ppe-preview-stat-value { font-size: var(--text-lg); font-weight: 600; }
+.ppe-preview-stat-value.red { color: var(--red-600); }
+.ppe-preview-stat-value.orange { color: var(--orange-600); }
+.ppe-preview-stat-value.green { color: var(--green-600); }
+.ppe-preview-stat-value.blue { color: var(--blue-600); }
+.ppe-preview-stat-label { font-size: var(--text-xs); color: var(--text-muted); }
+.ppe-preview-table { max-height: 60vh; overflow: auto; }
+.ppe-preview-table th { position: sticky; top: 0; background: var(--card-bg, #fff); white-space: nowrap; font-size: var(--text-sm); }
+.ppe-preview-table td { font-size: var(--text-sm); white-space: nowrap; }
+body.ppe-preview-open .side-panel { z-index: 1060; }
+
+/* ── guided panels (Cost Recovery…, Acknowledgement…) ──────────────────── */
+.ppe-guided-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

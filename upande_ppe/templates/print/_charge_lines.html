@@ -1,0 +1,18 @@
+<table class="ppe-grid">
+	<thead><tr><th>{{ _("Item") }}</th><th class="num">{{ _("Qty") }}</th><th>{{ _("Reason") }}</th>
+		<th>{{ _("Issued On") }}</th><th class="num">{{ _("Issue Value") }}</th><th class="num">{{ _("Amount Considered") }}</th></tr></thead>
+	<tbody>
+	{% for l in charge_lines %}
+		<tr>
+			<td>{{ l.item_name }}{% if l.detail %}<div class="ppe-note">{{ l.detail }}</div>{% endif %}</td>
+			<td class="num">{{ frappe.format(l.qty, {"fieldtype": "Float"}) }}</td>
+			<td>{{ _(l.reason or "") }}</td>
+			<td>{{ frappe.utils.format_date(l.issue_date) if l.issue_date else "" }}</td>
+			<td class="num">{{ frappe.utils.fmt_money(l.issue_value, currency=currency) }}</td>
+			<td class="num">{{ frappe.utils.fmt_money(l.charged_value, currency=currency) }}</td>
+		</tr>
+	{% else %}
+		<tr><td colspan="6">{{ _("No chargeable lines.") }}</td></tr>
+	{% endfor %}
+	</tbody>
+</table>

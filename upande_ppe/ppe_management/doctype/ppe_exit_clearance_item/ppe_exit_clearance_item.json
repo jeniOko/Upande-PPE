@@ -1,0 +1,216 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "ppe_assignment",
+  "ppe_assignment_item",
+  "item_code",
+  "item_name",
+  "qty",
+  "returned_qty",
+  "issue_date",
+  "expiry_date",
+  "issue_value",
+  "remaining_value",
+  "cb1",
+  "current_location",
+  "return_outcome",
+  "condition_remarks",
+  "applicable_to_cost_recovery",
+  "processed_on",
+  "stock_entry",
+  "write_off_section",
+  "write_off_reason",
+  "written_off_by",
+  "written_off_on"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "ppe_assignment",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Ppe Assignment",
+   "options": "PPE Assignment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ppe_assignment_item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Holding Row",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Code",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "item_code.item_name",
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "columns": 1,
+   "description": "Handed back so far, over one or more receipts",
+   "fieldname": "returned_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Returned Qty",
+   "no_copy": 1,
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "issue_date",
+   "fieldtype": "Date",
+   "label": "Issue Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expiry_date",
+   "fieldtype": "Date",
+   "label": "Expiry Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_value",
+   "fieldtype": "Currency",
+   "label": "Issue Value",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "remaining_value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Remaining Value",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "fieldname": "current_location",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Current Location",
+   "options": "Employee\nCleaning\nRepair",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "columns": 2,
+   "fieldname": "return_outcome",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Return Outcome",
+   "no_copy": 1,
+   "options": "\nReturn to Store\nSend for Disposal\nNot Returned\nWritten Off",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "condition_remarks",
+   "fieldtype": "Small Text",
+   "label": "Condition Remarks",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "applicable_to_cost_recovery",
+   "fieldtype": "Check",
+   "label": "Applicable To Cost Recovery",
+   "no_copy": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "When the row was fully returned, written off or marked Not Returned",
+   "fieldname": "processed_on",
+   "fieldtype": "Datetime",
+   "label": "Settled On",
+   "no_copy": 1,
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "no_copy": 1,
+   "options": "Stock Entry",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:doc.return_outcome=='Written Off'",
+   "fieldname": "write_off_section",
+   "fieldtype": "Section Break",
+   "label": "Write-off"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "write_off_reason",
+   "fieldtype": "Small Text",
+   "label": "Write Off Reason",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "written_off_by",
+   "fieldtype": "Link",
+   "label": "Written Off By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "written_off_on",
+   "fieldtype": "Datetime",
+   "label": "Written Off On",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-01 22:46:08.476790",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Exit Clearance Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

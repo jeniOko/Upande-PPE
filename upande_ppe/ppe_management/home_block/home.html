@@ -1,0 +1,90 @@
+<div class="ppe-home">
+	<section class="hero" aria-roledescription="carousel" aria-label="PPE today">
+		<div class="slides">
+			<!-- 1 · greeting, with a sky that follows the time of day -->
+			<div class="slide slide-greet is-active" aria-roledescription="slide">
+				<div class="hero-text">
+					<div class="eyebrow">PPE Management</div>
+					<h2 class="greeting"></h2>
+					<p class="summary"></p>
+					<div class="actions"></div>
+				</div>
+				<div class="sky" aria-hidden="true">
+					<div class="sun"><span class="rays"></span><span class="core"></span></div>
+					<div class="moon"></div>
+					<span class="star s1"></span><span class="star s2"></span><span class="star s3"></span><span class="star s4"></span>
+					<span class="cloud c1"></span><span class="cloud c2"></span>
+				</div>
+			</div>
+
+			<!-- 2 · this week's inspections in numbers -->
+			<div class="slide slide-week" aria-roledescription="slide">
+				<div class="hero-text">
+					<div class="eyebrow">Inspections this week</div>
+					<h2 class="week-headline"></h2>
+					<p class="week-range summary"></p>
+				</div>
+				<div class="week-figures"></div>
+			</div>
+
+			<!-- 3 · what needs a decision -->
+			<div class="slide slide-attention" aria-roledescription="slide">
+				<div class="hero-text">
+					<div class="eyebrow">Needs attention</div>
+					<h2 class="attention-headline"></h2>
+				</div>
+				<ul class="attention-mini"></ul>
+			</div>
+		</div>
+		<div class="dots" role="tablist" aria-label="Slides"></div>
+	</section>
+
+	<section class="kpis" aria-live="polite"></section>
+
+	<section class="panel week-panel hidden">
+		<div class="panel-head">
+			<h3>Inspections this week</h3>
+			<span class="panel-note week-note"></span>
+			<a class="panel-link open-calendar">Calendar</a>
+		</div>
+		<div class="week-grid"></div>
+	</section>
+
+	<section class="panel lifecycle-panel">
+		<div class="panel-head">
+			<h3>PPE lifecycle</h3>
+			<span class="panel-note">What is waiting at each step</span>
+		</div>
+		<ol class="lifecycle"></ol>
+	</section>
+
+	<section class="panel setup-panel hidden">
+		<div class="panel-head">
+			<h3>Finish setting up</h3>
+			<span class="panel-note setup-progress"></span>
+		</div>
+		<div class="progress"><div class="progress-bar"></div></div>
+		<ul class="setup"></ul>
+	</section>
+
+	<div class="columns">
+		<section class="panel">
+			<div class="panel-head">
+				<h3>Needs attention</h3>
+			</div>
+			<ul class="attention"></ul>
+		</section>
+		<section class="panel activity-panel">
+			<div class="panel-head">
+				<h3>Recent activity</h3>
+				<a class="panel-link view-log">Audit log</a>
+			</div>
+			<ul class="activity"></ul>
+		</section>
+	</div>
+
+	<div class="footer">
+		<span class="updated"></span>
+		<a class="refresh">Refresh</a>
+	</div>
+</div>

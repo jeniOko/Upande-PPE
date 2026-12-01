@@ -1,0 +1,511 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "naming_series:",
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "employee",
+  "employee_name",
+  "company",
+  "department",
+  "designation",
+  "cb1",
+  "relieving_date",
+  "status",
+  "employee_separation",
+  "received_by",
+  "items_section",
+  "summary_html",
+  "items",
+  "amount_to_recover",
+  "closure_section",
+  "close_reason",
+  "cb_closure",
+  "closed_by",
+  "closed_on",
+  "amended_from",
+  "charge_tab",
+  "has_chargeable_lines",
+  "charge_section",
+  "charge_status",
+  "computed_amount",
+  "approved_amount",
+  "recovered_amount",
+  "outstanding_amount",
+  "cb_charge",
+  "show_cause_date",
+  "employee_response",
+  "response_date",
+  "response_evidence",
+  "response_remarks",
+  "decision_section",
+  "recovery_method",
+  "installments",
+  "first_payroll_date",
+  "decision_remarks",
+  "cb_decision",
+  "approved_by",
+  "approved_on",
+  "consent_section",
+  "consent_form_generated_on",
+  "signed_consent_form",
+  "cb_consent",
+  "additional_salary",
+  "activity_tab",
+  "activity_html"
+ ],
+ "fields": [
+  {
+   "default": "PPE-EXC-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "PPE-EXC-.YYYY.-",
+   "print_hide": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.department",
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Department",
+   "options": "Department",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.designation",
+   "fieldname": "designation",
+   "fieldtype": "Link",
+   "label": "Designation",
+   "options": "Designation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "employee.relieving_date",
+   "fetch_if_empty": 1,
+   "fieldname": "relieving_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Relieving Date"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Draft",
+   "description": "Pending Recovery: some PPE was not returned and is waiting on cost recovery or a write-off. Cleared: everything returned, written off or paid for. Closed: closed without everything returned or paid for.",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Draft\nPending Return\nPartly Returned\nPending Recovery\nCleared\nClosed\nCancelled",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "employee_separation",
+   "fieldtype": "Link",
+   "label": "Employee Separation",
+   "options": "Employee Separation",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "received_by",
+   "fieldtype": "Link",
+   "label": "Received By (Store Keeper)",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "summary_html",
+   "fieldtype": "HTML",
+   "label": "Summary"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "PPE Exit Clearance Item"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "amount_to_recover",
+   "fieldtype": "Currency",
+   "label": "Amount to Recover",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.status=='Closed'",
+   "fieldname": "closure_section",
+   "fieldtype": "Section Break",
+   "label": "Closure"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "close_reason",
+   "fieldtype": "Small Text",
+   "label": "Close Reason",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_closure",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "closed_by",
+   "fieldtype": "Link",
+   "label": "Closed By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "closed_on",
+   "fieldtype": "Datetime",
+   "label": "Closed On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "PPE Exit Clearance",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "depends_on": "eval:doc.has_chargeable_lines",
+   "fieldname": "charge_tab",
+   "fieldtype": "Tab Break",
+   "label": "Cost Recovery"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "has_chargeable_lines",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Has Chargeable Lines",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "charge_section",
+   "fieldtype": "Section Break",
+   "label": "Charge"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "charge_status",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Charge Status",
+   "no_copy": 1,
+   "options": "\nPending Show-Cause\nShow-Cause Issued\nResponse Received\nApproved\nWaived\nPartly Recovered\nRecovered\nWritten Off",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "computed_amount",
+   "fieldtype": "Currency",
+   "label": "Computed Amount",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "approved_amount",
+   "fieldtype": "Currency",
+   "label": "Approved Amount",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "recovered_amount",
+   "fieldtype": "Currency",
+   "label": "Recovered Amount",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "outstanding_amount",
+   "fieldtype": "Currency",
+   "label": "Outstanding Amount",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_charge",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "show_cause_date",
+   "fieldtype": "Date",
+   "label": "Show-Cause Date",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "employee_response",
+   "fieldtype": "Select",
+   "label": "Employee Response",
+   "no_copy": 1,
+   "options": "\nAccepts the Charge\nDisputes the Charge\nNo Response",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "response_date",
+   "fieldtype": "Date",
+   "label": "Response Date",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "response_evidence",
+   "fieldtype": "Attach",
+   "label": "Signed Response",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "response_remarks",
+   "fieldtype": "Small Text",
+   "label": "Response Remarks",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.approved_by",
+   "fieldname": "decision_section",
+   "fieldtype": "Section Break",
+   "label": "Decision"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "recovery_method",
+   "fieldtype": "Select",
+   "label": "Recovery Method",
+   "no_copy": 1,
+   "options": "\nPayroll Deduction\nDirect Payment\nFinal Dues",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "depends_on": "eval:doc.recovery_method=='Payroll Deduction'",
+   "fieldname": "installments",
+   "fieldtype": "Int",
+   "label": "Installments",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "depends_on": "eval:doc.recovery_method=='Payroll Deduction'",
+   "fieldname": "first_payroll_date",
+   "fieldtype": "Date",
+   "label": "First Payroll Date",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "decision_remarks",
+   "fieldtype": "Small Text",
+   "label": "Decision Remarks",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_decision",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Decided By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Decided On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:in_list(['Payroll Deduction','Final Dues'], doc.recovery_method)",
+   "fieldname": "consent_section",
+   "fieldtype": "Section Break",
+   "label": "Consent"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "consent_form_generated_on",
+   "fieldtype": "Datetime",
+   "label": "Consent Form Generated On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "signed_consent_form",
+   "fieldtype": "Attach",
+   "label": "Signed Consent Form",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cb_consent",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "additional_salary",
+   "fieldtype": "Link",
+   "label": "Additional Salary",
+   "no_copy": 1,
+   "options": "Additional Salary",
+   "read_only": 1
+  },
+  {
+   "fieldname": "activity_tab",
+   "fieldtype": "Tab Break",
+   "label": "PPE Activity"
+  },
+  {
+   "fieldname": "activity_html",
+   "fieldtype": "HTML",
+   "label": "Activity"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-01 22:46:08.494649",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Exit Clearance",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User",
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock User",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "employee_name,status",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "employee_name",
+ "track_changes": 1
+}

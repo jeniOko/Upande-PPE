@@ -1,0 +1,309 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "item_name",
+  "employee",
+  "employee_name",
+  "ppe_assignment",
+  "ppe_assignment_item",
+  "qty",
+  "reason",
+  "applicable_to_cost_recovery",
+  "fault_description",
+  "photo_before",
+  "cb1",
+  "source",
+  "source_reference_type",
+  "source_reference",
+  "line_status",
+  "line_cost",
+  "received_section",
+  "received_condition",
+  "received_remarks",
+  "received_photo",
+  "received_on",
+  "cb_outcome",
+  "repair_outcome",
+  "repair_remarks",
+  "photo_after",
+  "extend_expiry_days",
+  "return_section",
+  "return_condition",
+  "return_remarks",
+  "returned_on",
+  "cb_follow",
+  "replacement_assignment"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Code",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fetch_from": "item_code.item_name",
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "description": "Always the repair's employee",
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "ppe_assignment",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Ppe Assignment",
+   "options": "PPE Assignment",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "ppe_assignment_item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Holding Row",
+   "read_only": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "label": "Qty",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Autocomplete",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "applicable_to_cost_recovery",
+   "fieldtype": "Check",
+   "label": "Applicable To Cost Recovery"
+  },
+  {
+   "fieldname": "fault_description",
+   "fieldtype": "Small Text",
+   "label": "Fault Description",
+   "reqd": 1
+  },
+  {
+   "fieldname": "photo_before",
+   "fieldtype": "Attach Image",
+   "label": "Photo Before"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Manual",
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "Manual\nInspection\nCleaning",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_reference_type",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Source Reference Type",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_reference",
+   "fieldtype": "Dynamic Link",
+   "label": "Source Reference",
+   "options": "source_reference_type",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "columns": 2,
+   "default": "Sent for Repair",
+   "fieldname": "line_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Line Status",
+   "no_copy": 1,
+   "options": "Sent for Repair\nIn Repair\nRepaired\nBeyond Repair\nReturned",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "columns": 1,
+   "fieldname": "line_cost",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Line Cost",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "received_section",
+   "fieldtype": "Section Break",
+   "label": "Received by Repairer"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "received_condition",
+   "fieldtype": "Select",
+   "label": "Received Condition",
+   "no_copy": 1,
+   "options": "\nAs Described\nExtra Damage Noted",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "received_remarks",
+   "fieldtype": "Small Text",
+   "label": "Received Remarks",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "received_photo",
+   "fieldtype": "Attach Image",
+   "label": "Received Photo",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Received On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_outcome",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "repair_outcome",
+   "fieldtype": "Select",
+   "label": "Repair Outcome",
+   "no_copy": 1,
+   "options": "\nRepaired\nBeyond Repair",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "repair_remarks",
+   "fieldtype": "Small Text",
+   "label": "Repair Remarks",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "photo_after",
+   "fieldtype": "Attach Image",
+   "label": "Photo After",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "extend_expiry_days",
+   "fieldtype": "Int",
+   "label": "Extend Expiry (Days)",
+   "no_copy": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "return_section",
+   "fieldtype": "Section Break",
+   "label": "Returned to Employee"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "return_condition",
+   "fieldtype": "Select",
+   "label": "Return Condition",
+   "no_copy": 1,
+   "options": "\nNo Defect\nDefect Noted",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "return_remarks",
+   "fieldtype": "Small Text",
+   "label": "Return Remarks",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "returned_on",
+   "fieldtype": "Datetime",
+   "label": "Returned On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_follow",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "replacement_assignment",
+   "fieldtype": "Link",
+   "label": "Replacement Assignment",
+   "no_copy": 1,
+   "options": "PPE Assignment",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-02 18:11:59.963100",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Repair Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,36 @@
+{% include "upande_ppe/templates/print/_style.html" %}
+{% include "upande_ppe/templates/print/_letterhead.html" %}
+{%- set items = get_ppe_card_items(doc.name) -%}
+<div class="ppe-print" style="max-width: 148mm; border: 1px solid #1f272e; padding: 10px 12px; border-radius: 6px;">
+	<div class="ppe-head">
+		<div style="display:flex; gap:10px; align-items:center">
+			{% if doc.image %}<img src="{{ doc.image }}" style="width:58px; height:58px; object-fit:cover; border-radius:4px">{% endif %}
+			<div>
+				<h2>{{ _("PPE Card") }}</h2>
+				<div><b>{{ doc.employee_name }}</b> · {{ doc.name }}</div>
+				<div class="ppe-ref">{{ doc.company }} · {{ doc.department or "" }} · {{ doc.designation or "" }}</div>
+			</div>
+		</div>
+		<div class="ppe-qr">{{ qr_svg(doc.name, 2) }}</div>
+	</div>
+	<table class="ppe-grid" style="margin-top:8px">
+		<thead><tr><th>{{ _("Item") }}</th><th>{{ _("Size") }}</th><th class="num">{{ _("Qty") }}</th><th>{{ _("Issued") }}</th>
+			<th>{{ _("Expires") }}</th><th>{{ _("Next Inspection") }}</th><th>{{ _("Status") }}</th></tr></thead>
+		<tbody>
+		{% for r in items %}
+			<tr>
+				<td>{{ r.item_name }}</td><td>{{ r.size or "" }}</td>
+				<td class="num">{{ frappe.format(r.qty, {"fieldtype": "Float"}) }}</td>
+				<td>{{ frappe.utils.format_date(r.issue_date) if r.issue_date else "" }}</td>
+				<td>{{ frappe.utils.format_date(r.expiry_date) if r.expiry_date else "—" }}</td>
+				<td>{{ frappe.utils.format_date(r.next_inspection) if r.next_inspection else "—" }}</td>
+				<td>{{ _(r.holding_status) }}</td>
+			</tr>
+		{% else %}
+			<tr><td colspan="7">{{ _("No PPE currently held.") }}</td></tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	<div class="ppe-footer"><span>{{ _("Current as printed on {0}").format(frappe.utils.format_datetime(frappe.utils.now_datetime())) }}</span><span>{{ _("OSHA 2007") }}</span></div>
+</div>
+{% include "upande_ppe/templates/print/_letterhead_footer.html" %}

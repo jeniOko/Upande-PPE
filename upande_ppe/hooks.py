@@ -8,245 +8,159 @@ app_license = "mit"
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["erpnext", "hrms", "upande_stores"]
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "upande_ppe",
-# 		"logo": "/assets/upande_ppe/logo.png",
-# 		"title": "PPE Management",
-# 		"route": "/upande_ppe",
-# 		"has_permission": "upande_ppe.api.permission.has_app_permission"
-# 	}
-# ]
+
+def _app_logo():
+	"""The Upande logo when upande_core is on this bench (its assets are then served), else
+	the PPE logo, drawn like the other HR apps' icons."""
+	from importlib.util import find_spec
+
+	if find_spec("upande_core"):
+		return "/assets/upande_core/images/upande_logo.png"
+	return "/assets/upande_ppe/images/ppe.svg"
+
+
+add_to_apps_screen = [
+	{
+		"name": "upande_ppe",
+		"logo": _app_logo(),
+		"title": "PPE",
+		"route": "/desk/ppe",
+	}
+]
 
 # Includes in <head>
 # ------------------
 
-# include js, css files in header of desk.html
-# app_include_css = "/assets/upande_ppe/css/upande_ppe.css"
-# app_include_js = "/assets/upande_ppe/js/upande_ppe.js"
+app_include_js = "ppe.bundle.js"
+app_include_css = "ppe.bundle.css"
 
-# include js, css files in header of web template
-# web_include_css = "/assets/upande_ppe/css/upande_ppe.css"
-# web_include_js = "/assets/upande_ppe/js/upande_ppe.js"
+doctype_js = {
+	"Employee": "public/js/employee.js",
+	"Stock Entry": "public/js/stock_entry.js",
+	"Material Request": "public/js/material_request.js",
+}
 
-# include custom scss in every website theme (without file extension ".scss")
-# website_theme_scss = "upande_ppe/public/scss/website"
-
-# include js, css files in header of web form
-# webform_include_js = {"doctype": "public/js/doctype.js"}
-# webform_include_css = {"doctype": "public/css/doctype.css"}
-
-# include js in page
-# page_js = {"page" : "public/js/file.js"}
-
-# include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
-# doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
-# doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
-
-# Svg Icons
-# ------------------
-# include app icons in desk
-# app_include_icons = "upande_ppe/public/icons.svg"
-
-# Home Pages
-# ----------
-
-# application home page (will override Website Settings)
-# home_page = "login"
-
-# website user home page (by Role)
-# role_home_page = {
-# 	"Role": "home_page"
-# }
-
-# Generators
-# ----------
-
-# automatically create page for each record of this doctype
-# website_generators = ["Web Page"]
-
-# automatically load and sync documents of this doctype from downstream apps
-# importable_doctypes = [doctype_1]
+calendars = ["PPE Inspection", "PPE Cleaning Roster"]
 
 # Jinja
 # ----------
 
-# add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "upande_ppe.utils.jinja_methods",
-# 	"filters": "upande_ppe.utils.jinja_filters"
-# }
+jinja = {
+	"methods": [
+		"upande_ppe.ppe_management.print_utils.qr_svg",
+		"upande_ppe.ppe_management.print_utils.get_ppe_card_items",
+		"upande_ppe.ppe_management.print_utils.get_charge_lines",
+		"upande_ppe.ppe_management.print_utils.get_installment_schedule",
+	],
+}
 
 # Installation
 # ------------
 
-# before_install = "upande_ppe.install.before_install"
-# after_install = "upande_ppe.install.after_install"
+after_install = "upande_ppe.install.after_install"
+after_migrate = "upande_ppe.install.after_migrate"
+before_uninstall = "upande_ppe.uninstall.before_uninstall"
+after_uninstall = "upande_ppe.uninstall.after_uninstall"
 
-# Uninstallation
-# ------------
+# Session
+# -------
 
-# before_uninstall = "upande_ppe.uninstall.before_uninstall"
-# after_uninstall = "upande_ppe.uninstall.after_uninstall"
+boot_session = "upande_ppe.ppe_management.utils.boot_session"
 
-# Integration Setup
-# ------------------
-# To set up dependencies/integrations with other apps
-# Name of the app being installed is passed as an argument
+# Dashboards
+# ----------
 
-# before_app_install = "upande_ppe.utils.before_app_install"
-# after_app_install = "upande_ppe.utils.after_app_install"
-
-# Integration Cleanup
-# -------------------
-# To clean up dependencies/integrations with other apps
-# Name of the app being uninstalled is passed as an argument
-
-# before_app_uninstall = "upande_ppe.utils.before_app_uninstall"
-# after_app_uninstall = "upande_ppe.utils.after_app_uninstall"
-
-# Desk Notifications
-# ------------------
-# See frappe.core.notifications.get_notification_config
-
-# notification_config = "upande_ppe.notifications.get_notification_config"
-
-# Permissions
-# -----------
-# Permissions evaluated in scripted ways
-
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+override_doctype_dashboards = {
+	"Employee": "upande_ppe.ppe_management.dashboard.employee_dashboard",
+}
 
 # Document Events
 # ---------------
-# Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"Stock Entry": {
+		"before_validate": "upande_ppe.ppe_management.stock.stock_entry_before_validate",
+		"validate": "upande_ppe.ppe_management.stock.stock_entry_validate",
+		"before_submit": "upande_ppe.ppe_management.stock.stock_entry_before_submit",
+		"on_submit": "upande_ppe.ppe_management.stock.stock_entry_on_submit",
+		"before_cancel": "upande_ppe.ppe_management.stock.stock_entry_before_cancel",
+		"on_cancel": "upande_ppe.ppe_management.stock.stock_entry_on_cancel",
+	},
+	"Material Request": {
+		"validate": "upande_ppe.ppe_management.stock.material_request_validate",
+	},
+	"Payment Entry": {
+		"on_submit": "upande_ppe.ppe_management.charges.payment_entry_changed",
+		"on_cancel": "upande_ppe.ppe_management.charges.payment_entry_changed",
+	},
+	"Salary Slip": {
+		"on_submit": "upande_ppe.ppe_management.charges.salary_slip_changed",
+		"on_cancel": "upande_ppe.ppe_management.charges.salary_slip_changed",
+	},
+	"Additional Salary": {
+		"on_cancel": "upande_ppe.ppe_management.charges.additional_salary_on_cancel",
+	},
+	"Full and Final Statement": {
+		"before_insert": "upande_ppe.ppe_management.charges.full_and_final_before_insert",
+		"after_insert": "upande_ppe.ppe_management.charges.full_and_final_after_insert",
+		"on_submit": "upande_ppe.ppe_management.charges.full_and_final_changed",
+		"on_cancel": "upande_ppe.ppe_management.charges.full_and_final_changed",
+	},
+	"Employee": {
+		"on_update": "upande_ppe.ppe_management.hr_events.employee_on_update",
+	},
+	"Employee Separation": {
+		"after_insert": "upande_ppe.ppe_management.hr_events.separation_after_insert",
+	},
+	"Employee Transfer": {
+		"on_submit": "upande_ppe.ppe_management.hr_events.transfer_or_promotion_on_submit",
+	},
+	"Employee Promotion": {
+		"on_submit": "upande_ppe.ppe_management.hr_events.transfer_or_promotion_on_submit",
+	},
+	"Item Group": {
+		"on_update": "upande_ppe.ppe_management.utils.clear_ppe_cache",
+		"after_rename": "upande_ppe.ppe_management.utils.clear_ppe_cache",
+		"on_trash": "upande_ppe.ppe_management.utils.clear_ppe_cache",
+	},
+	# Signed forms and other evidence on submitted PPE documents cannot be deleted
+	"File": {"on_trash": "upande_ppe.ppe_management.utils.protect_evidence"},
+	# A disposal service bought through procurement brings its supplier and cost back to the disposal
+	"Purchase Order": {
+		"on_submit": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
+		"on_cancel": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
+	},
+	"Purchase Invoice": {
+		"on_submit": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
+		"on_cancel": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
+	},
+}
 
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
-# 	"all": [
-# 		"upande_ppe.tasks.all"
-# 	],
-# 	"daily": [
-# 		"upande_ppe.tasks.daily"
-# 	],
-# 	"hourly": [
-# 		"upande_ppe.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"upande_ppe.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"upande_ppe.tasks.monthly"
-# 	],
-# }
+scheduler_events = {
+	"daily": [
+		"upande_ppe.ppe_management.tasks.daily",
+	],
+}
 
-# Testing
-# -------
+# Permissions
+# -----------
 
-# before_tests = "upande_ppe.install.before_tests"
+has_permission = {
+	"PPE Audit Log": "upande_ppe.ppe_management.doctype.ppe_audit_log.ppe_audit_log.has_permission",
+}
 
-# Extend DocType Class
-# ------------------------------
-#
-# Specify custom mixins to extend the standard doctype controller.
-# extend_doctype_class = {
-# 	"Task": "upande_ppe.custom.task.CustomTaskMixin"
-# }
+# The audit log stays when the documents it describes are deleted
+ignore_links_on_delete = ["PPE Audit Log"]
 
-# Overriding Methods
-# ------------------------------
-#
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "upande_ppe.event.get_events"
-# }
-#
-# each overriding function accepts a `data` argument;
-# generated from the base implementation of the doctype dashboard,
-# along with any modifications made in other Frappe apps
-# override_doctype_dashboards = {
-# 	"Task": "upande_ppe.task.get_dashboard_data"
-# }
+# Each transaction can have its own reference so the cancel link check ignores the log
+auto_cancel_exempted_doctypes = ["PPE Audit Log"]
 
-# exempt linked doctypes from being automatically cancelled
-#
-# auto_cancel_exempted_doctypes = ["Auto Repeat"]
+# ERPNext adds every Accounting Dimension to these, as on its own transactions
+accounting_dimension_doctypes = ["PPE Assignment", "Bulk PPE Assignment", "PPE Repair"]
 
-# Ignore links to specified DocTypes when deleting documents
-# -----------------------------------------------------------
-
-# ignore_links_on_delete = ["Communication", "ToDo"]
-
-# Request Events
-# ----------------
-# before_request = ["upande_ppe.utils.before_request"]
-# after_request = ["upande_ppe.utils.after_request"]
-
-# Job Events
-# ----------
-# before_job = ["upande_ppe.utils.before_job"]
-# after_job = ["upande_ppe.utils.after_job"]
-
-# User Data Protection
-# --------------------
-
-# user_data_fields = [
-# 	{
-# 		"doctype": "{doctype_1}",
-# 		"filter_by": "{filter_by}",
-# 		"redact_fields": ["{field_1}", "{field_2}"],
-# 		"partial": 1,
-# 	},
-# 	{
-# 		"doctype": "{doctype_2}",
-# 		"filter_by": "{filter_by}",
-# 		"partial": 1,
-# 	},
-# 	{
-# 		"doctype": "{doctype_3}",
-# 		"strict": False,
-# 	},
-# 	{
-# 		"doctype": "{doctype_4}"
-# 	}
-# ]
-
-# Authentication and authorization
-# --------------------------------
-
-# auth_hooks = [
-# 	"upande_ppe.auth.validate"
-# ]
-
-# Automatically update python controller files with type annotations for this app.
-# export_python_type_annotations = True
-
-# default_log_clearing_doctypes = {
-# 	"Logging DocType Name": 30  # days to retain logs
-# }
-
-# Translation
-# ------------
-# List of apps whose translatable strings should be excluded from this app's translations.
-# ignore_translatable_strings_from = []
-
+export_python_type_annotations = True

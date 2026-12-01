@@ -1,0 +1,50 @@
+{% include "upande_ppe/templates/print/_style.html" %}
+{% include "upande_ppe/templates/print/_letterhead.html" %}
+{%- set currency = frappe.db.get_value("Company", doc.company, "default_currency") -%}
+{%- set charge_lines = get_charge_lines(doc) -%}
+<div class="ppe-print">
+	{% set title = _("PPE Cost Recovery Consent Form") %}
+	{% include "upande_ppe/templates/print/_charge_head.html" %}
+
+	<h3>{{ _("What Is Being Recovered") }}</h3>
+	{% include "upande_ppe/templates/print/_charge_lines.html" %}
+
+	<table class="ppe-kv" style="margin-top:6px">
+		<tr><td class="k">{{ _("Approved Amount") }}</td><td class="ppe-total">{{ frappe.utils.fmt_money(doc.approved_amount, currency=currency) }}</td>
+			<td class="k">{{ _("Recovery Method") }}</td><td>{{ _(doc.recovery_method or "") }}</td></tr>
+		<tr><td class="k">{{ _("Approved By") }}</td><td>{{ frappe.utils.get_fullname(doc.approved_by) if doc.approved_by else "" }}</td>
+			<td class="k">{{ _("Approved On") }}</td><td>{{ frappe.utils.format_datetime(doc.approved_on) if doc.approved_on else "" }}</td></tr>
+	</table>
+
+	<h3>{{ _("Schedule") }}</h3>
+	<table class="ppe-grid" style="width:60%">
+		<thead><tr><th>{{ _("Payroll Month") if doc.recovery_method == "Payroll Deduction" else _("When") }}</th><th class="num">{{ _("Amount") }}</th></tr></thead>
+		<tbody>
+		{% for r in get_installment_schedule(doc) %}
+			<tr><td>{{ r.month }}</td><td class="num">{{ frappe.utils.fmt_money(r.amount, currency=currency) }}</td></tr>
+		{% endfor %}
+		</tbody>
+	</table>
+
+	<h3>{{ _("Employee Consent") }}</h3>
+	<div class="ppe-declaration">
+		<p>{{ _("I, {0} ({1}), have read the show-cause letter and the decision on it. I accept that the loss or damage described above happened through my own fault.").format(doc.employee_name, doc.employee) }}</p>
+		{% if doc.recovery_method == "Payroll Deduction" %}
+		<p>{{ _("Under section 19 of the Employment Act, I consent to the company deducting {0} from my wages in the instalments and payroll months shown above.").format("<b>" ~ frappe.utils.fmt_money(doc.approved_amount, currency=currency) ~ "</b>") }}</p>
+		{% else %}
+		<p>{{ _("Under section 19 of the Employment Act, I consent to the company deducting {0} from my final dues.").format("<b>" ~ frappe.utils.fmt_money(doc.approved_amount, currency=currency) ~ "</b>") }}</p>
+		{% endif %}
+		<p>{{ _("I understand that no deduction is made without this signed form, and that I may keep a copy.") }}</p>
+	</div>
+
+	{% set signs = [_("Employee signature"), _("Date"), _("Witness (name and signature)")] %}
+	{% include "upande_ppe/templates/print/_signs.html" %}
+	{% set signs = [_("For Human Resources"), _("Date")] %}
+	{% include "upande_ppe/templates/print/_signs.html" %}
+
+	<div class="ppe-footer">
+		<span>{{ _("Consent form generated on {0}").format(frappe.utils.format_datetime(doc.consent_form_generated_on) if doc.consent_form_generated_on else _("(not yet stamped; use Print Consent Form)")) }}</span>
+		<span>{{ doc.name }}</span>
+	</div>
+</div>
+{% include "upande_ppe/templates/print/_letterhead_footer.html" %}

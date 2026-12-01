@@ -1,0 +1,142 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "ppe_assignment",
+  "ppe_assignment_item",
+  "item_code",
+  "item_name",
+  "qty",
+  "issue_date",
+  "expiry_date",
+  "holding_status",
+  "cb1",
+  "condition",
+  "action",
+  "replacement_reason",
+  "mark_for_disposal",
+  "remarks",
+  "photo"
+ ],
+ "fields": [
+  {
+   "fieldname": "ppe_assignment",
+   "fieldtype": "Link",
+   "label": "Ppe Assignment",
+   "options": "PPE Assignment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ppe_assignment_item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Holding Row",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item Code",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fetch_from": "item_code.item_name",
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_date",
+   "fieldtype": "Date",
+   "label": "Issue Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expiry_date",
+   "fieldtype": "Date",
+   "label": "Expiry Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holding_status",
+   "fieldtype": "Data",
+   "label": "Status Before Inspection",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "fieldname": "condition",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Condition",
+   "options": "\nGood\nWorn Out\nDamaged\nNot Presented"
+  },
+  {
+   "columns": 2,
+   "default": "None",
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Recommended Action",
+   "options": "None\nClean\nRepair\nReplace"
+  },
+  {
+   "columns": 2,
+   "depends_on": "eval:doc.action=='Replace'",
+   "fieldname": "replacement_reason",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "Replacement Reason",
+   "mandatory_depends_on": "eval:doc.action=='Replace'"
+  },
+  {
+   "depends_on": "eval:doc.action=='Replace'",
+   "fieldname": "mark_for_disposal",
+   "fieldtype": "Check",
+   "label": "Mark For Disposal"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "photo",
+   "fieldtype": "Attach Image",
+   "label": "Photo"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-19 21:38:49.938121",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Inspection Holding",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,11 @@
+<p>The PPE request {{ name }} for <b>{{ employee_name }}</b> was <b>{{ approval_status }}</b>
+by {{ ppe_approver_name or "the PPE Approver" }}.</p>
+{% if approver_remarks %}<p><b>Reason:</b> {{ approver_remarks }}</p>{% endif %}
+<table cellpadding="6" style="border-collapse: collapse; border: 1px solid #ddd;">
+	<tr style="background: #f5f5f5;"><th align="left">Item</th><th align="right">Qty</th></tr>
+	{% for d in items %}
+	<tr><td>{{ d.item_name or d.item_code }}</td><td align="right">{{ d.qty|int }}</td></tr>
+	{% endfor %}
+</table>
+{% if approval_status == "Approved" %}<p>The store will issue the items; you will be asked to acknowledge them on collection.</p>{% endif %}
+<p><a href="{{ link }}">Open {{ name }}</a></p>

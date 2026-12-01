@@ -1,0 +1,6 @@
+{#- The Letter Head chosen in the print view (or the company's default), as on ERPNext's own prints -#}
+{%- if letter_head and not no_letterhead -%}
+<div {% if print_settings and print_settings.repeat_header_footer %}id="header-html" class="hidden-pdf"{% endif %}>
+	<div class="letter-head">{{ letter_head }}</div>
+</div>
+{%- endif -%}

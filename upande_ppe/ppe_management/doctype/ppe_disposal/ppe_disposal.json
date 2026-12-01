@@ -1,0 +1,260 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "naming_series:",
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "company",
+  "disposal_warehouses",
+  "cb1",
+  "disposal_date",
+  "disposer",
+  "disposal_method",
+  "status",
+  "items_section",
+  "items",
+  "total_qty",
+  "total_weight",
+  "evidence_section",
+  "waste_transfer_note_no",
+  "disposal_certificate",
+  "cb2",
+  "stock_entry",
+  "procurement_section",
+  "service_request",
+  "cb_procurement",
+  "disposal_cost",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "default": "PPE-DSP-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "PPE-DSP-.YYYY.-",
+   "print_hide": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "description": "Defaults to the company's disposal warehouse",
+   "fieldname": "disposal_warehouses",
+   "fieldtype": "Table MultiSelect",
+   "label": "Disposal Warehouses",
+   "options": "PPE Disposal Warehouse",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Today",
+   "fieldname": "disposal_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Disposal Date",
+   "reqd": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "Needed to submit; should hold a NEMA licence for contaminated PPE. When procurement buys the disposal service, it is taken from the Purchase Order's supplier.",
+   "fieldname": "disposer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Disposer",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "disposal_method",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Disposal Method",
+   "options": "\nIncineration\nLandfill\nRecycling\nReturn to Supplier\nOther",
+   "reqd": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Draft\nDisposed\nCancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "PPE Disposal Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "total_qty",
+   "fieldtype": "Float",
+   "label": "Total Qty",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_weight",
+   "fieldtype": "Float",
+   "label": "Total Weight (kg)"
+  },
+  {
+   "fieldname": "evidence_section",
+   "fieldtype": "Section Break",
+   "label": "Evidence"
+  },
+  {
+   "fieldname": "waste_transfer_note_no",
+   "fieldtype": "Data",
+   "label": "Waste Transfer Note No."
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "disposal_certificate",
+   "fieldtype": "Attach",
+   "label": "Disposal Certificate"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "no_copy": 1,
+   "options": "Stock Entry",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "procurement_section",
+   "fieldtype": "Section Break",
+   "label": "Procurement"
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "Purchase request for the disposal service; procurement takes it through RFQ, Purchase Order, Receipt and Invoice",
+   "fieldname": "service_request",
+   "fieldtype": "Link",
+   "label": "Service Request",
+   "no_copy": 1,
+   "options": "Material Request",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_procurement",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "As invoiced, else as ordered, else as requested",
+   "fieldname": "disposal_cost",
+   "fieldtype": "Currency",
+   "label": "Disposal Cost",
+   "no_copy": 1,
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "PPE Disposal",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-11-03 14:42:50.842373",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Disposal",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock User",
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "disposal_date",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

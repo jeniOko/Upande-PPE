@@ -1,0 +1,1030 @@
+// Copyright (c) 2026, Upande and contributors
+// For license information, please see license.txt
+
+const ASSIGNMENT_METHOD = "upande_ppe.ppe_management.doctype.ppe_assignment.ppe_assignment";
+
+frappe.ui.form.on("PPE Assignment", {
+	// Accounting Dimensions: company defaults and filters, as on ERPNext's own forms
+	setup_dimensions(frm) {
+		erpnext.accounts?.dimensions?.setup_dimension_filters(frm, frm.doctype);
+	},
+
+	company(frm) {
+		erpnext.accounts?.dimensions?.update_dimension(frm, frm.doctype);
+	},
+
+	setup(frm) {
+		// Cancelling an assignment never cascades into the PPE documents that point at it as history
+		// (matches before_cancel on the server); its Material Requests and stock entries still can.
+		frm.ignore_doctypes_on_cancel_all = [
+			"PPE Audit Log",
+			"PPE Inspection",
+			"PPE Repair",
+			"PPE Cleaning",
+			"PPE Exit Clearance",
+			"PPE Assignment",
+		];
+		upande_ppe.set_ppe_item_query(frm, "items");
+		frm.set_query("employee", () => ({ filters: { status: "Active" } }));
+		frm.set_query("issue_warehouse", () => ({ filters: { company: frm.doc.company, is_group: 0 } }));
+		frm.set_query("warehouse", "items", () => ({ filters: { company: frm.doc.company, is_group: 0 } }));
+		frm.set_query("cost_center", () => ({ filters: { company: frm.doc.company, is_group: 0 } }));
+		frm.set_query("ppe_approver", () => ({
+			query: "upande_ppe.ppe_management.approvers.get_ppe_approvers",
+			filters: { employee: frm.doc.employee, doctype: frm.doc.doctype },
+		}));
+		frm.get_field("items").grid.set_column_disp?.("template_item", false);
+		// Warehouse column only when lines may come from different warehouses. Set on the meta
+		// before the grid draws, so its header and rows agree.
+		const wh = frappe.meta.get_docfield("PPE Assignment Item", "warehouse");
+		if (wh) wh.hidden = upande_ppe.settings().warehouse_per_item_row ? 0 : 1;
+		frm.set_query("ppe_kit", () => ({ filters: { company: frm.doc.company, enabled: 1 } }));
+	},
+
+	onload(frm) {
+		frm.events.setup_dimensions(frm);
+		upande_ppe.setup_reason_field(frm, "replacement_reason", "items");
+	},
+
+	is_opening(frm) {
+		frm.refresh();
+	},
+
+	refresh(frm) {
+		frm.__saved_kit = frm.doc.ppe_kit;
+		upande_ppe.setup_reason_field(frm, "replacement_reason", "items");
+		frm.events.render_approval_summary(frm);
+		frm.events.set_indicators(frm);
+		frm.events.setup_approval(frm);
+		frm.events.add_buttons(frm);
+		upande_ppe.charges.refresh(frm);
+		frm.events.render_journey(frm);
+
+		const timing = upande_ppe.settings().acknowledgement_timing;
+		frm.set_df_property(
+			"acknowledgement_method",
+			"options",
+			["", "Printed and Signed", "On-screen Signature"]
+				.concat(upande_ppe.settings().enable_biometric_acknowledgement ? ["Biometric"] : [])
+				.join("\n")
+		);
+		frm.events.setup_policy(frm);
+		if (frm.doc.docstatus === 1 && frm.doc.acknowledgement_status === "Pending" && timing === "Before Issue") {
+			frm.set_intro(__("Acknowledgement is required before the store can issue this PPE."), "orange");
+		}
+	},
+
+	employee(frm) {
+		if (!frm.doc.employee) return;
+		frappe
+			.xcall("upande_ppe.ppe_management.approvers.get_default_ppe_approver", { employee: frm.doc.employee })
+			.then((approver) => frm.set_value("ppe_approver", approver || ""));
+		if (frm.doc.assignment_type === "Initial Issue") {
+			frm.events.get_kit_items(frm);
+		} else if (frm.doc.assignment_type === "Replacement") {
+			frm.events.get_current_holdings(frm);
+		}
+	},
+
+	issue_warehouse(frm) {
+		// Like ERPNext's Set Warehouse: the header warehouse applies to every line
+		if (!frm.doc.issue_warehouse) return;
+		(frm.doc.items || []).forEach((d) => frappe.model.set_value(d.doctype, d.name, "warehouse", frm.doc.issue_warehouse));
+	},
+
+	// A kit picked on the form: fills the lines on a new request; on a saved one it is a logged
+	// change with a reason (the old kit comes back if cancelled)
+	ppe_kit(frm) {
+		const kit = frm.doc.ppe_kit;
+		const previous = frm.__saved_kit;
+		if (!kit || kit === previous || frm.doc.docstatus !== 0) return;
+		if (frm.is_new()) return frm.events.get_kit_items(frm, kit);
+		frm.events.change_kit(frm, kit, () => frm.set_value("ppe_kit", previous || ""));
+	},
+
+	assignment_type(frm) {
+		// A replacement lists the items being replaced, not a kit
+		if (frm.doc.assignment_type === "Replacement" && frm.doc.ppe_kit) frm.set_value("ppe_kit", "");
+		if (frm.doc.employee && frm.doc.assignment_type === "Replacement" && !frm.doc.items?.length) {
+			frm.events.get_current_holdings(frm);
+		}
+	},
+
+	refresh_available_qty(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (!row.item_code || !row.warehouse) return;
+		frappe
+			.xcall(`${ASSIGNMENT_METHOD}.get_available_qty`, { item_code: row.item_code, warehouse: row.warehouse })
+			.then((qty) => frappe.model.set_value(cdt, cdn, "actual_qty", qty));
+	},
+
+	// ── approval (HRMS leave-approver pattern) ─────────────────────────────
+
+	setup_approval(frm) {
+		const doc = frm.doc;
+		const is_approver = doc.ppe_approver === frappe.session.user;
+
+		if (doc.is_opening === "Yes") {
+			// Recorded, not requested: no approver; Submit records the holdings
+			frm.toggle_display(["approval_section", "ppe_approver", "approval_status", "approver_remarks"], false);
+			if (doc.docstatus === 0) {
+				frm.set_intro(
+					__("Opening entry: PPE the employee already has, issued before this system. Enter each item's real Issue Date (and rate if known), then Submit. No approval, store request or stock movement."),
+					"blue"
+				);
+			} else if (doc.docstatus === 1) {
+				frm.set_intro(__("Opening entry: holdings recorded from before this system."), "blue");
+			}
+			return;
+		}
+
+		// Decisions go through Approve / Reject (which submit); no plain Submit button
+		frm.toolbar.can_submit = () => false;
+		frm.toolbar.set_primary_action(true); // true: only the primary button, keep the menu
+
+		if (doc.docstatus === 1 && doc.approval_status === "Rejected") {
+			frm.set_intro(
+				__("Rejected by {0}: {1}", [
+					frappe.utils.escape_html(doc.ppe_approver_name || doc.ppe_approver),
+					frappe.utils.escape_html(doc.approver_remarks || ""),
+				]),
+				"red"
+			);
+		}
+		if (doc.docstatus !== 0 || frm.is_new()) return;
+
+		if (!doc.ppe_approver) {
+			frm.set_intro(__("Choose a PPE Approver, or set one on the Employee or their Department."), "orange");
+			return;
+		}
+		if (!is_approver) {
+			frm.set_intro(__("Waiting for {0} to approve.", [frappe.utils.escape_html(doc.ppe_approver_name || doc.ppe_approver)]), "blue");
+			return;
+		}
+		const unsized = doc.__onload?.unsized_rows || [];
+		if (unsized.length) {
+			frm.set_intro(
+				__("Waiting for the requester to choose sizes: {0}", [unsized.map(frappe.utils.escape_html).join(", ")]),
+				"orange"
+			);
+			return;
+		}
+		frm.set_intro(__("You are the PPE Approver for this request."), "blue");
+		const decide = (decision, remarks) =>
+			frappe
+				.xcall(`${ASSIGNMENT_METHOD}.decide`, { name: doc.name, decision, remarks })
+				.then(() => frm.reload_doc());
+		frm.add_custom_button(__("Approve"), () => {
+			if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
+			frappe.confirm(__("Approve this PPE request? The Material Request goes to the store."), () =>
+				decide("Approved")
+			);
+		})
+			.removeClass("btn-default")
+			.addClass("btn-success");
+		frm.add_custom_button(__("Reject"), () => {
+			if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
+			frappe.prompt(
+				{ fieldtype: "Small Text", fieldname: "remarks", label: __("Reason for rejecting"), reqd: 1 },
+				(v) => decide("Rejected", v.remarks),
+				__("Reject PPE Request"),
+				__("Reject")
+			);
+		})
+			.removeClass("btn-default")
+			.addClass("btn-danger");
+	},
+
+	// ── header indicators ──────────────────────────────────────────────────
+
+	setup_policy(frm) {
+		// The policy can change until the employee has acknowledged it
+		frm.set_df_property(
+			"policy",
+			"read_only",
+			frm.doc.docstatus === 2 || frm.doc.acknowledgement_status === "Acknowledged" ? 1 : 0
+		);
+		// HR policies only (HRMS adds the HR tick to Terms and Conditions)
+		frm.set_query("policy", () => ({ filters: { disabled: 0, hr: 1 } }));
+		// Room to read the whole policy
+		frm.get_field("policy_terms")
+			?.$wrapper.find(".ql-editor, .like-disabled-input, .control-value")
+			.css({ "min-height": "320px", "max-height": "70vh", overflow: "auto" });
+	},
+
+	set_indicators(frm) {
+		if (frm.doc.docstatus !== 1 || frm.doc.approval_status === "Rejected") return;
+		const ack = frm.doc.acknowledgement_status;
+		const ack_color = { Pending: "orange", Acknowledged: "green", Refused: "red" }[ack];
+		frm.dashboard.add_indicator(__("Acknowledgement: {0}", [__(ack)]), ack_color);
+		if (frm.doc.cover_status) {
+			const cover_color = { "On Cover": "orange", Returned: "green", "Kept by Employee": "blue" }[frm.doc.cover_status];
+			frm.dashboard.add_indicator(__("Temporary Cover: {0}", [__(frm.doc.cover_status)]), cover_color);
+		}
+		if (frm.doc.total_issued_value) {
+			frm.dashboard.add_indicator(
+				__("Issued value: {0}", [format_currency(frm.doc.total_issued_value, frm.doc.currency)]),
+				"blue"
+			);
+		}
+	},
+
+	// ── approver summary ───────────────────────────────────────────────────
+
+	// What the approver should look at: one table, only the lines that need a look
+	render_approval_summary(frm) {
+		const field = frm.get_field("approval_summary");
+		if (!field) return;
+		const items = frm.doc.items || [];
+		if (!items.length || frm.is_new() || frm.doc.approval_status === "Rejected") {
+			field.$wrapper.empty();
+			return;
+		}
+		const esc = (v) => frappe.utils.escape_html(v ?? "");
+		const flagged = items.filter((d) => d.over_entitlement || d.early_replacement || d.applicable_to_cost_recovery);
+		if (!flagged.length) {
+			field.$wrapper.html(
+				frm.doc.docstatus === 0
+					? `<div class="ppe-flags ppe-flags-ok">${__("Within the employee's kit. No early replacements and nothing chargeable.")}</div>`
+					: ""
+			);
+			return;
+		}
+		const n = (v) => `${flt(v)}`;
+		const note = (d) => {
+			const out = [];
+			if (d.over_entitlement) {
+				out.push(
+					d.entitled_qty
+						? `<span class="ppe-over">${__("Over by {0}", [n(flt(d.held_qty) + flt(d.qty) - flt(d.entitled_qty))])}</span>`
+						: `<span class="ppe-over">${__("Not in kit")}</span>`
+				);
+			}
+			if (d.early_replacement) out.push(upande_ppe.pill(__("Early: {0}% of life", [flt(d.life_used_percent, 0)]), "yellow"));
+			if (d.applicable_to_cost_recovery) out.push(upande_ppe.pill(__("May be charged"), "red"));
+			return out.join(" ");
+		};
+		const rows = flagged
+			.map(
+				(d) => `<tr>
+					<td class="ppe-item">${esc(d.item_name || d.item_code)}</td>
+					<td class="num">${n(d.qty)}</td>
+					<td class="num">${n(d.held_qty)}</td>
+					<td class="num strong">${n(flt(d.held_qty) + flt(d.qty))}</td>
+					<td class="num">${d.entitled_qty ? n(d.entitled_qty) : "—"}</td>
+					<td>${note(d)}</td>
+				</tr>`
+			)
+			.join("");
+		const hints = [];
+		if (flagged.some((d) => d.over_entitlement)) {
+			hints.push(__("Would Hold = Already Holds + Requested. Over the kit: for a worn, lost or damaged item, raise a Replacement instead."));
+		}
+		if (flagged.some((d) => d.applicable_to_cost_recovery)) {
+			hints.push(__("May be charged: the reason allows cost recovery, after a show-cause."));
+		}
+		field.$wrapper.html(`
+			<div class="ppe-flags">
+				<div class="ppe-flags-title">${__("Check before approving")}
+					<span class="ppe-flags-count">${__("{0} of {1} lines", [flagged.length, items.length])}</span>
+				</div>
+				<div class="ppe-flags-card">
+					<table class="ppe-flags-table">
+						<colgroup><col><col style="width:12%"><col style="width:14%"><col style="width:13%"><col style="width:12%"><col style="width:20%"></colgroup>
+						<thead><tr>
+							<th>${__("Item")}</th><th class="num">${__("Requested")}</th><th class="num">${__("Already Holds")}</th>
+							<th class="num">${__("Would Hold")}</th><th class="num">${__("Kit Allows")}</th><th>${__("Note")}</th>
+						</tr></thead>
+						<tbody>${rows}</tbody>
+					</table>
+				</div>
+				${hints.map((h) => `<div class="ppe-flags-hint">${esc(h)}</div>`).join("")}
+			</div>`);
+	},
+
+	// ── buttons ────────────────────────────────────────────────────────────
+
+	add_buttons(frm) {
+		const doc = frm.doc;
+		if (doc.docstatus === 0) {
+			if (doc.employee) {
+				const replacement = doc.assignment_type === "Replacement";
+				// Before the first save the matched kit fills the lines; after it, Change Kit (logged)
+				if (!replacement && frm.is_new()) {
+					frm.add_custom_button(__("Kit Items"), () => frm.events.get_kit_items(frm), __("Get"));
+				}
+				frm.add_custom_button(__("Current Holdings to Replace"), () => frm.events.get_current_holdings(frm), __("Get"));
+			}
+			return;
+		}
+		if (doc.docstatus !== 1 || doc.approval_status === "Rejected") return;
+
+		const drafts = doc.__onload?.draft_requests || [];
+		if (drafts.length) {
+			frm.set_intro(
+				__("{0} is still a draft. The store can issue once it is submitted.", [drafts.join(", ")]),
+				"orange"
+			);
+			if (doc.ppe_approver === frappe.session.user || frappe.model.can_submit("Material Request")) {
+				frm.add_custom_button(__("Submit Material Request"), () =>
+					frappe
+						.xcall(`${ASSIGNMENT_METHOD}.submit_material_requests`, { name: doc.name })
+						.then((names) => {
+							frappe.show_alert({ message: __("Submitted {0}", [names.join(", ")]), indicator: "green" });
+							frm.reload_doc();
+						})
+				).addClass("btn-primary");
+			}
+		}
+
+		if (
+			doc.is_opening !== "Yes" &&
+			["Approved", "Partly Issued"].includes(doc.status) &&
+			doc.material_request &&
+			!drafts.includes(doc.material_request) &&
+			frappe.model.can_create("Stock Entry")
+		) {
+			frm.add_custom_button(
+				__("Issue PPE (Stock Entry)"),
+				() => {
+					frappe
+						.xcall(`${ASSIGNMENT_METHOD}.make_ppe_issue_from_assignment`, { name: doc.name })
+						.then((se) => {
+							const d = frappe.model.sync(se)[0];
+							frappe.set_route("Form", d.doctype, d.name);
+						});
+				},
+				__("Create")
+			);
+		}
+		frm.events.add_view_buttons(frm);
+
+		// Old items can be collected before or after the new PPE is issued, once approved
+		if (
+			doc.docstatus === 1 &&
+			doc.approval_status !== "Rejected" &&
+			(doc.items || []).some((d) => d.replaces && !d.old_item_returned)
+		) {
+			frm.add_custom_button(__("Return of Old PPE"), () => frm.events.receive_returned(frm), __("Create"));
+		}
+
+		const unissued = (doc.items || []).filter((d) => !flt(d.issued_qty));
+		if (doc.approval_status === "Approved" && unissued.length) {
+			frm.add_custom_button(__("Change Size"), () => frm.events.change_size(frm), __("Actions"));
+		}
+
+		if (doc.assignment_type === "Temporary Cover" && doc.cover_status === "On Cover") {
+			frm.events.add_cover_buttons(frm);
+		}
+
+		frm.add_custom_button(__("Acknowledgement"), () => frm.events.acknowledgement_panel(frm), __("Actions"));
+
+		if ((doc.items || []).some((d) => ["In Use", "Due for Replacement", "Expired"].includes(d.holding_status))) {
+			frm.add_custom_button(__("Inspection"), () => frm.events.new_inspection(frm), __("Create"));
+			frm.add_custom_button(
+				__("Replacement"),
+				() => {
+					frappe.new_doc("PPE Assignment", {
+						employee: doc.employee,
+						assignment_type: "Replacement",
+					});
+				},
+				__("Create")
+			);
+		}
+	},
+
+	add_cover_buttons(frm) {
+		const doc = frm.doc;
+		frm.set_intro(
+			__("Temporary cover while the employee's own item is in repair ({0}). When it comes back, collect the cover or let the employee keep it.", [
+				`<a href="/app/ppe-repair/${encodeURIComponent(doc.source_name)}">${frappe.utils.escape_html(doc.source_name)}</a>`,
+			]),
+			"orange"
+		);
+		const group = __("Actions");
+		const act = (method, title, label) =>
+			frappe.prompt(
+				{ fieldtype: "Small Text", fieldname: "remarks", label: __("Remarks") },
+				(v) =>
+					frappe
+						.xcall(`${ASSIGNMENT_METHOD}.${method}`, { name: doc.name, remarks: v.remarks })
+						.then(() => frm.reload_doc()),
+				title,
+				label
+			);
+		frm.add_custom_button(
+			__("Return Cover to Store"),
+			() => act("return_temporary_cover", __("Return Temporary Cover"), __("Return")),
+			group
+		);
+		frm.add_custom_button(
+			__("Employee Keeps It"),
+			() =>
+				frappe.confirm(
+					__("The cover stays with the employee and this becomes an Additional Issue. Continue?"),
+					() => act("keep_temporary_cover", __("Keep as Additional Issue"), __("Keep"))
+				),
+			group
+		);
+	},
+
+	// Quick reports, as ERPNext's View menu on a Stock Entry
+	add_view_buttons(frm) {
+		const doc = frm.doc;
+		const view = __("View");
+		const open_report = (report, options) => upande_ppe.preview_report(report, options, `${__(report)} · ${doc.employee_name}`);
+		const year_ago = frappe.datetime.add_months(frappe.datetime.get_today(), -12);
+		frm.add_custom_button(__("Employee PPE Holdings"), () => open_report("Employee PPE Holdings", { company: doc.company, employee: doc.employee }), view);
+		frm.add_custom_button(
+			__("Inspection Schedule"),
+			() =>
+				open_report("PPE Inspection Schedule", {
+					company: doc.company,
+					employee: doc.employee,
+					from_date: doc.posting_date,
+					to_date: frappe.datetime.add_months(frappe.datetime.get_today(), 12),
+				}),
+			view
+		);
+		frm.add_custom_button(__("PPE Cost"), () => open_report("PPE Cost", { company: doc.company, employee: doc.employee, from_date: year_ago, group_by: "Item" }), view);
+		frm.add_custom_button(__("Audit Log"), () => open_report("PPE Audit Log", { ppe_assignment: doc.name, from_date: doc.posting_date }), view);
+	},
+
+	// Connections tab: where the request is. The step-by-step record is Frappe's Activity
+	// below and View > Audit Log.
+	render_journey(frm) {
+		const field = frm.get_field("activity_html");
+		if (!field || frm.is_new()) return;
+		const esc = frappe.utils.escape_html;
+		const when = (ts) => (ts ? frappe.datetime.str_to_user(ts).split(" ")[0] : "");
+		frappe.xcall(`${ASSIGNMENT_METHOD}.get_journey`, { name: frm.doc.name }).then((j) => {
+			const icon = { done: "✓", failed: "✕", skipped: "–", current: "•", pending: "" };
+			const track = (steps) =>
+				`<div class="ppe-track">${steps
+					.map(
+						(s) => `<div class="ppe-step ${s.state}">
+							<div class="ppe-step-dot">${icon[s.state] || ""}</div>
+							<div class="ppe-step-label">${esc(s.label)}</div>
+							${s.at ? `<div class="ppe-step-meta">${when(s.at)}${s.by ? " · " + esc(s.by) : ""}</div>` : ""}
+							${s.detail ? `<div class="ppe-step-meta">${esc(String(s.detail))}</div>` : ""}
+						</div>`
+					)
+					.join("")}</div>`;
+
+			let html = track(j.steps);
+			if (j.charge) {
+				const c = j.charge;
+				html += `<div class="ppe-journey-sub">
+					<div class="ppe-journey-title">${__("Cost Recovery")} · ${format_currency(c.amount)}
+						${c.closed_as ? upande_ppe.pill(c.closed_as, "gray") : c.outstanding ? `<span class="text-muted">· ${__("{0} outstanding", [format_currency(c.outstanding)])}</span>` : ""}
+					</div>${c.closed_as ? "" : track(c.steps)}</div>`;
+			}
+
+			field.$wrapper.html(`<div class="ppe-journey">${html}</div>`);
+		});
+	},
+
+	change_size(frm) {
+		frappe.xcall(`${ASSIGNMENT_METHOD}.get_resizable_lines`, { name: frm.doc.name }).then((lines) => {
+			if (!lines.length) {
+				frappe.msgprint(__("None of the items still to be issued comes in other sizes."), __("Change Size"));
+				return;
+			}
+			const size_options = (row) =>
+				((lines.find((l) => l.name === row) || {}).sizes || []).map((s) => ({
+					value: s.name,
+					label: `${s.item_name} · ${__("{0} in stock", [flt(s.actual_qty)])}`,
+				}));
+			const best_size = (row) => {
+				const sizes = (lines.find((l) => l.name === row) || {}).sizes || [];
+				return (sizes.find((s) => flt(s.actual_qty) > 0) || sizes[0] || {}).name || "";
+			};
+			const d = new frappe.ui.Dialog({
+				title: __("Change Size"),
+				fields: [
+					{
+						fieldtype: "Select",
+						fieldname: "row",
+						label: __("Item"),
+						reqd: 1,
+						options: lines.map((l) => ({ value: l.name, label: `${l.idx}. ${l.item_name || l.item_code}` })),
+						default: lines[0].name,
+						change: () => {
+							const row = d && d.get_value("row");
+							if (!row) return;
+							const field = d.get_field("item_code");
+							field.df.options = size_options(row);
+							field.refresh();
+							d.set_value("item_code", best_size(row));
+						},
+					},
+					{
+						fieldtype: "Select",
+						fieldname: "item_code",
+						label: __("New Size"),
+						reqd: 1,
+						options: size_options(lines[0].name),
+						default: best_size(lines[0].name),
+					},
+					{ fieldtype: "Small Text", fieldname: "reason", label: __("Why"), placeholder: __("e.g. Too tight when tried at the store") },
+					{
+						fieldtype: "HTML",
+						options: `<div class="text-muted small">${__(
+							"Another size of the same approved item needs no new approval. The change is logged; a different item still needs a new request."
+						)}</div>`,
+					},
+				],
+				primary_action_label: __("Change"),
+				primary_action(v) {
+					frappe
+						.xcall(`${ASSIGNMENT_METHOD}.change_size`, { name: frm.doc.name, row: v.row, item_code: v.item_code, reason: v.reason })
+						.then(() => {
+							d.hide();
+							frappe.show_alert({ message: __("Size changed"), indicator: "green" });
+							frm.reload_doc();
+						});
+				},
+			});
+			d.show();
+		});
+	},
+
+	return_ppe(frm, rows) {
+		const refused = frm.doc.acknowledgement_status === "Refused";
+		frappe
+			.xcall("upande_ppe.ppe_management.utils.get_return_warehouses", { company: frm.doc.company })
+			.then((defaults) => {
+				const default_warehouse = (r, outcome) =>
+					outcome === "Send for Disposal"
+						? defaults.disposal_warehouse
+						: r.warehouse || frm.doc.issue_warehouse || defaults.issue_warehouse;
+				const data = rows.map((r) => {
+					const outstanding = flt(r.issued_qty) - flt(r.returned_qty);
+					return {
+						ppe_assignment_item: r.name,
+						item_name: r.item_name,
+						with_employee: outstanding,
+						qty: refused ? outstanding : 0,
+						outcome: "Return to Store",
+						warehouse: default_warehouse(r, "Return to Store"),
+						issued_from: r.warehouse || frm.doc.issue_warehouse,
+					};
+				});
+				const d = new frappe.ui.Dialog({
+					title: __("Return PPE"),
+					size: "extra-large",
+					fields: [
+						{
+							fieldtype: "Select",
+							fieldname: "reason",
+							label: __("Reason"),
+							reqd: 1,
+							default: refused ? "Refused to Acknowledge" : "",
+							options: [
+								"",
+								"Refused to Acknowledge",
+								"No Longer Needed",
+								"Role or Department Change",
+								"Wrong Size or Fit",
+								"Surplus",
+								"Damaged or Unusable",
+								"Other",
+							],
+						},
+						{
+							fieldtype: "HTML",
+							options: `<div class="text-muted small">${__(
+								"Set the quantity coming back on each item; less than what the employee has is a partial return and the rest stays with them. Leave 0 to skip an item. The warehouse starts as the one it was issued from."
+							)}</div>`,
+						},
+						{
+							fieldtype: "Table",
+							fieldname: "items",
+							label: __("Items"),
+							cannot_add_rows: true,
+							cannot_delete_rows: true,
+							in_place_edit: true,
+							data,
+							fields: [
+								{ fieldtype: "Data", fieldname: "item_name", label: __("Item"), read_only: 1, in_list_view: 1, columns: 2 },
+								{ fieldtype: "Float", fieldname: "with_employee", label: __("With Employee"), read_only: 1, in_list_view: 1, columns: 1 },
+								{ fieldtype: "Float", fieldname: "qty", label: __("Return Qty"), in_list_view: 1, columns: 1 },
+								{
+									fieldtype: "Select",
+									fieldname: "outcome",
+									label: __("Goes To"),
+									options: ["Return to Store", "Send for Disposal"],
+									in_list_view: 1,
+									columns: 2,
+									change() {
+										const row = this.doc;
+										if (!row) return;
+										row.warehouse = default_warehouse({ warehouse: row.issued_from }, row.outcome);
+										d.fields_dict.items.grid.refresh();
+									},
+								},
+								{
+									fieldtype: "Link",
+									fieldname: "warehouse",
+									label: __("Receive Into"),
+									options: "Warehouse",
+									in_list_view: 1,
+									columns: 2,
+									get_query: () => ({ filters: { company: frm.doc.company, is_group: 0 } }),
+								},
+								{ fieldtype: "Data", fieldname: "remarks", label: __("Condition / Remarks"), in_list_view: 1, columns: 2 },
+								{ fieldtype: "Data", fieldname: "ppe_assignment_item", hidden: 1 },
+								{ fieldtype: "Data", fieldname: "issued_from", hidden: 1 },
+							],
+						},
+					],
+					primary_action_label: __("Receive Back"),
+					primary_action(values) {
+						const picked = (values.items || []).filter((r) => flt(r.qty) > 0);
+						if (!picked.length) return frappe.msgprint(__("Enter a Return Qty on at least one item."));
+						const over = picked.find((r) => flt(r.qty) > flt(r.with_employee));
+						if (over) {
+							return frappe.msgprint(
+								__("{0}: the employee only has {1}.", [over.item_name, over.with_employee])
+							);
+						}
+						const no_wh = picked.find((r) => !r.warehouse);
+						if (no_wh) return frappe.msgprint(__("{0}: choose the warehouse to receive into.", [no_wh.item_name]));
+						frappe
+							.xcall(`${ASSIGNMENT_METHOD}.return_issued_ppe`, {
+								name: frm.doc.name,
+								reason: values.reason,
+								rows: picked.map((r) => ({
+									ppe_assignment_item: r.ppe_assignment_item,
+									qty: r.qty,
+									outcome: r.outcome,
+									warehouse: r.warehouse,
+									remarks: r.remarks,
+								})),
+							})
+							.then(() => {
+								d.hide();
+								frappe.show_alert({ message: __("PPE received back"), indicator: "green" });
+								frm.reload_doc();
+							});
+					},
+				});
+				d.show();
+			});
+	},
+
+	// ── kit and holdings ───────────────────────────────────────────────────
+
+	get_kit_items(frm, kit) {
+		frappe
+			.xcall("upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit.get_kit_items", {
+				employee: frm.doc.employee,
+				company: frm.doc.company,
+				kit: kit || null,
+			})
+			.then((r) => {
+				if (!r.kit) {
+					frappe.msgprint({
+						title: __("No Kit Matches"),
+						message: __("No enabled PPE Kit matches {0}. Add items by hand or set up a kit.", [
+							frm.doc.employee_name || frm.doc.employee,
+						]),
+						indicator: "orange",
+					});
+					return;
+				}
+				frm.set_value("ppe_kit", r.kit);
+				frm.clear_table("items");
+				const missing = [];
+				r.items.forEach((line) => {
+					const row = frm.add_child("items", {
+						warehouse: frm.doc.issue_warehouse,
+						item_code: line.item_code,
+						template_item: line.template_item,
+						qty: line.qty,
+						entitled_qty: line.entitled_qty,
+						requirement: line.requirement,
+						lifespan_years: line.lifespan_years,
+					});
+					if (line.needs_size) missing.push(row.item_code);
+				});
+				frm.refresh_field("items");
+				frappe.show_alert({
+					message: __("Filled from kit {0}{1}", [r.kit, r.base_kit ? ` + ${r.base_kit}` : ""]),
+					indicator: "green",
+				});
+				if (missing.length) {
+					frappe.msgprint({
+						title: __("Sizes Needed"),
+						message:
+							__("Pick the size variant on these rows before submitting:") +
+							"<br>" +
+							missing.map((m) => frappe.utils.escape_html(m)).join("<br>"),
+						indicator: "orange",
+					});
+				}
+			});
+	},
+
+	change_kit(frm, kit, on_cancel) {
+		const d = new frappe.ui.Dialog({
+			title: __("Change Kit"),
+			fields: [
+				{
+					fieldtype: "HTML",
+					options: `<p>${__("From {0} to {1}.", [
+						`<b>${frappe.utils.escape_html(frm.__saved_kit || __("none"))}</b>`,
+						`<b>${frappe.utils.escape_html(kit)}</b>`,
+					])}</p><div class="text-muted small">${__(
+						"The items are replaced with the new kit's items (sizes already picked are kept). The change and the reason show in the activity below."
+					)}</div>`,
+				},
+				{ fieldtype: "Small Text", fieldname: "reason", label: __("Reason"), reqd: 1 },
+			],
+			primary_action_label: __("Change Kit"),
+			primary_action(v) {
+				d.__done = true;
+				frappe
+					.xcall(`${ASSIGNMENT_METHOD}.change_kit`, { name: frm.doc.name, kit, reason: v.reason })
+					.then(() => {
+						d.hide();
+						frappe.show_alert({ message: __("Kit changed to {0}", [kit]), indicator: "green" });
+						frm.reload_doc();
+					})
+					.catch(() => (d.__done = false));
+			},
+		});
+		d.onhide = () => !d.__done && on_cancel && on_cancel();
+		d.show();
+	},
+
+	get_current_holdings(frm) {
+		if (frm.doc.assignment_type !== "Replacement") frm.set_value("assignment_type", "Replacement");
+		frappe
+			.xcall("upande_ppe.ppe_management.utils.get_current_holdings", { employee: frm.doc.employee })
+			.then((rows) => {
+				const already = new Set((frm.doc.items || []).map((d) => d.replaces).filter(Boolean));
+				rows = rows.filter((r) => !already.has(r.ppe_assignment_item));
+				upande_ppe.pick_rows({
+					title: __("Holdings to Replace"),
+					rows,
+					empty_message: __("{0} holds nothing that can be replaced.", [frm.doc.employee_name]),
+					extra_fields: [
+						{
+							fieldtype: "Autocomplete",
+							fieldname: "replacement_reason",
+							label: __("Replacement Reason"),
+							options: upande_ppe.reason_options(),
+							reqd: 1,
+							description: __("Applied to every ticked row; change it per row afterwards if needed."),
+						},
+					],
+					columns: [
+						{ fieldname: "item_name", label: "Item" },
+						{ fieldname: "qty", label: "Qty" },
+						{ fieldname: "issue_date", label: "Issued", format: (v) => frappe.datetime.str_to_user(v) },
+						{ fieldname: "expiry_date", label: "Expires", format: (v) => (v ? frappe.datetime.str_to_user(v) : "—") },
+						{ fieldname: "holding_status", label: "Status", format: (v) => upande_ppe.holding_pill(v) },
+						{ fieldname: "ppe_assignment", label: "Assignment" },
+					],
+					primary_label: __("Add Replacement Lines"),
+					action(picked, values) {
+						const reason = upande_ppe.get_reason(values.replacement_reason) || {};
+						upande_ppe.drop_blank_rows(frm, "items", "item_code");
+						picked.forEach((h) => {
+							frm.add_child("items", {
+								warehouse: frm.doc.issue_warehouse,
+								item_code: h.item_code,
+								qty: h.qty,
+								lifespan_years: h.lifespan_years,
+								replacement_reason: values.replacement_reason,
+								applicable_to_cost_recovery: reason.applicable_to_cost_recovery || 0,
+								replaces: h.ppe_assignment_item,
+								replaces_assignment: h.ppe_assignment,
+							});
+						});
+						frm.refresh_field("items");
+					},
+				});
+			});
+	},
+
+	// ── after issue ────────────────────────────────────────────────────────
+
+	// Return of Old PPE: pick the items and where they go; a stock entry opens to check and submit
+	receive_returned(frm) {
+		frappe.xcall(`${ASSIGNMENT_METHOD}.get_replaceable_holdings`, { name: frm.doc.name }).then((rows) => {
+			if (!rows.length) {
+				frappe.msgprint(__("All the old items have been dealt with."), __("Return of Old PPE"));
+				return;
+			}
+			const d = new frappe.ui.Dialog({
+				title: __("Return of Old PPE"),
+				fields: [
+					{
+						fieldtype: "Select",
+						fieldname: "outcome",
+						label: __("What happens to them"),
+						reqd: 1,
+						options: [
+							{ value: "Send for Disposal", label: __("Send for Disposal") },
+							{ value: "Return to Store", label: __("Return to Store (still usable)") },
+							{ value: "Not Returned", label: __("Not Returned (lost or kept)") },
+						],
+						default: "Send for Disposal",
+						change: () => d && d.set_df_property("remarks", "hidden", d.get_value("outcome") !== "Not Returned"),
+					},
+					{
+						fieldtype: "MultiCheck",
+						fieldname: "holdings",
+						label: __("Old Items"),
+						columns: 1,
+						options: rows.map((r) => ({
+							label: `${r.item_name} · ${__("Qty {0}", [flt(r.qty)])}${r.replacement_reason ? " · " + r.replacement_reason : ""}`,
+							value: r.ppe_assignment_item,
+							checked: 1,
+						})),
+					},
+					{ fieldtype: "Small Text", fieldname: "remarks", label: __("Remarks"), hidden: 1 },
+					{
+						fieldtype: "HTML",
+						options: `<div class="text-muted small">${__(
+							"A draft stock entry opens with these items. Check it against what was actually handed in, then submit."
+						)}</div>`,
+					},
+				],
+				primary_action_label: __("Continue"),
+				primary_action(v) {
+					const holdings = d.get_field("holdings").get_checked_options();
+					if (!holdings.length) return frappe.msgprint(__("Tick at least one old item."));
+					frappe
+						.xcall(`${ASSIGNMENT_METHOD}.make_old_ppe_return`, {
+							name: frm.doc.name,
+							outcome: v.outcome,
+							holdings,
+							remarks: v.remarks,
+						})
+						.then((se) => {
+							d.hide();
+							if (!se) {
+								frappe.show_alert({ message: __("Recorded as not returned"), indicator: "orange" });
+								return frm.reload_doc();
+							}
+							frappe.set_route("Form", "Stock Entry", se);
+						});
+				},
+			});
+			d.show();
+		});
+	},
+
+	// The guided panel: what the acknowledgement is, where it stands and what can be done now
+	acknowledgement_panel(frm) {
+		const doc = frm.doc;
+		const esc = frappe.utils.escape_html;
+		const actions = [];
+		const add = (label, fn, primary) => actions.push({ label, fn, primary });
+		const form = (how) =>
+			how === "Email"
+				? upande_ppe.email_form(frm, "PPE Issue Acknowledgement")
+				: upande_ppe.open_print(frm, "PPE Issue Acknowledgement");
+		let explain;
+		if (doc.acknowledgement_status === "Acknowledged") {
+			explain = __("{0} acknowledged receipt on {1} ({2}).", [
+				esc(doc.employee_name),
+				frappe.datetime.str_to_user(doc.acknowledged_on),
+				__(doc.acknowledgement_method),
+			]);
+		} else if (doc.acknowledgement_status === "Refused") {
+			explain = __("{0} refused to acknowledge: {1}. If they agree later, record it; otherwise use Create > Return PPE.", [
+				esc(doc.employee_name),
+				esc(doc.refusal_reason || ""),
+			]);
+			add(__("Record Acknowledgement"), () => frm.events.acknowledge(frm), true);
+		} else if (doc.acknowledgement_status === "Not Required") {
+			explain = __("No acknowledgement is needed for this assignment.");
+		} else {
+			explain = __("The employee confirms they received the PPE and will wear it as trained. Have them sign the printed form (then attach the scan) or sign on screen.");
+			add(__("Record Acknowledgement"), () => frm.events.acknowledge(frm), true);
+			add(__("Employee Refused"), () =>
+				frappe.prompt(
+					{ fieldtype: "Small Text", fieldname: "reason", label: __("What did the employee say?"), reqd: 1 },
+					(v) =>
+						frappe
+							.xcall(`${ASSIGNMENT_METHOD}.record_refusal`, { name: doc.name, reason: v.reason })
+							.then(() => frm.reload_doc()),
+					__("Record Refusal"),
+					__("Save")
+				)
+			);
+		}
+		if (doc.acknowledgement_status !== "Not Required") {
+			add(__("Print Form"), () => form("Print"));
+			add(__("Email Form"), () => form("Email"));
+		}
+		const d = new frappe.ui.Dialog({ title: __("Acknowledgement · {0}", [__(doc.acknowledgement_status)]), fields: [{ fieldtype: "HTML", fieldname: "body" }] });
+		d.get_field("body").$wrapper.html(`<p>${explain}</p><div class="ppe-guided-actions">${actions
+			.map((a, i) => `<button class="btn btn-sm ${a.primary ? "btn-primary" : "btn-default"}" data-i="${i}">${a.label}</button>`)
+			.join("")}</div>`);
+		d.$wrapper.find(".ppe-guided-actions button").on("click", function () {
+			d.hide();
+			actions[cint($(this).attr("data-i"))].fn();
+		});
+		d.show();
+	},
+
+	acknowledge(frm) {
+		const d = new frappe.ui.Dialog({
+			title: __("Record Acknowledgement"),
+			fields: [
+				{
+					fieldtype: "HTML",
+					options: `<div class="text-muted small mb-2">${__(
+						"Policy {0}. The employee confirms receipt of the items listed and agrees to wear them as trained (OSHA 2007 s.13).",
+						[frm.doc.policy || __("(none set)")]
+					)}</div>`,
+				},
+				{
+					fieldtype: "Select",
+					fieldname: "method",
+					label: __("Method"),
+					options: ["Printed and Signed", "On-screen Signature"],
+					default: "Printed and Signed",
+					reqd: 1,
+				},
+				{
+					fieldtype: "Attach",
+					fieldname: "signed_copy",
+					label: __("Scanned Signed Form"),
+					depends_on: "eval:doc.method=='Printed and Signed'",
+					mandatory_depends_on: "eval:doc.method=='Printed and Signed'",
+				},
+				{
+					fieldtype: "Signature",
+					fieldname: "signature",
+					label: __("Employee Signature"),
+					depends_on: "eval:doc.method=='On-screen Signature'",
+					mandatory_depends_on: "eval:doc.method=='On-screen Signature'",
+				},
+			],
+			primary_action_label: __("Record"),
+			primary_action(v) {
+				frappe
+					.xcall(`${ASSIGNMENT_METHOD}.record_acknowledgement`, Object.assign({ name: frm.doc.name }, v))
+					.then(() => {
+						d.hide();
+						frm.reload_doc();
+					});
+			},
+		});
+		d.show();
+	},
+
+	new_inspection(frm) {
+		// A Standard Check covers everything the employee holds, not just this assignment
+		frappe.new_doc("PPE Inspection", { inspection_type: "Standard Check", employee: frm.doc.employee });
+	},
+});
+
+frappe.ui.form.on("PPE Assignment Item", {
+	items_add(frm, cdt, cdn) {
+		if (frm.doc.issue_warehouse) frappe.model.set_value(cdt, cdn, "warehouse", frm.doc.issue_warehouse);
+	},
+
+	item_code(frm, cdt, cdn) {
+		frm.events.refresh_available_qty(frm, cdt, cdn);
+	},
+
+	warehouse(frm, cdt, cdn) {
+		frm.events.refresh_available_qty(frm, cdt, cdn);
+	},
+
+	replacement_reason(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		const reason = upande_ppe.get_reason(row.replacement_reason);
+		if (!reason) return;
+		frappe.model.set_value(cdt, cdn, "applicable_to_cost_recovery", reason.applicable_to_cost_recovery);
+		const notes = [];
+		if (reason.requires_old_item_return) notes.push(__("the old item must be handed in"));
+		if (reason.requires_attachment) notes.push(__("attach supporting evidence on this row"));
+		if (reason.description) notes.push(reason.description);
+		if (notes.length) frappe.show_alert({ message: `${__(row.replacement_reason)}: ${notes.join("; ")}`, indicator: "blue" }, 7);
+	},
+
+	applicable_to_cost_recovery(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		const reason = upande_ppe.get_reason(row.replacement_reason);
+		if (row.applicable_to_cost_recovery && !(reason && reason.applicable_to_cost_recovery)) {
+			frappe.model.set_value(cdt, cdn, "applicable_to_cost_recovery", 0);
+			frappe.show_alert({ message: __("This reason is not applicable to cost recovery."), indicator: "orange" });
+		}
+	},
+
+	before_items_remove(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (row.requirement === "Mandatory" && frm.doc.assignment_type === "Initial Issue") {
+			frappe.throw(__("Mandatory kit items cannot be removed from an initial issue."));
+		}
+	},
+});

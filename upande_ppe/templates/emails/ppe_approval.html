@@ -1,0 +1,10 @@
+<p>Dear {{ ppe_approver_name or "Approver" }},</p>
+<p>{{ requester_name }} has requested PPE for <b>{{ employee_name }}</b>
+({{ assignment_type }}, {{ frappe.format(posting_date, {"fieldtype": "Date"}) }}). It is waiting for your approval.</p>
+<table cellpadding="6" style="border-collapse: collapse; border: 1px solid #ddd;">
+	<tr style="background: #f5f5f5;"><th align="left">Item</th><th align="right">Qty</th><th align="left">From</th></tr>
+	{% for d in items %}
+	<tr><td>{{ d.item_name or d.item_code }}</td><td align="right">{{ d.qty|int }}</td><td>{{ d.warehouse or "" }}</td></tr>
+	{% endfor %}
+</table>
+<p><a href="{{ link }}">Open {{ name }}</a> to approve or reject it.</p>

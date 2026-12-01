@@ -1,0 +1,22 @@
+{
+ "color": "Blue",
+ "creation": "2026-10-29 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "document_type": "PPE Exit Clearance",
+ "dynamic_filters_json": "[]",
+ "filters_json": "[[\"PPE Exit Clearance\", \"status\", \"in\", [\"Pending Return\", \"Partly Returned\"]]]",
+ "function": "Count",
+ "idx": 0,
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Open Exit Clearances",
+ "modified": "2026-10-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "Open Exit Clearances",
+ "owner": "Administrator",
+ "show_percentage_stats": 0,
+ "stats_time_interval": "Monthly",
+ "type": "Document Type"
+}

@@ -1,0 +1,74 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "reason",
+  "applicable_to_cost_recovery",
+  "requires_old_item_return",
+  "requires_attachment",
+  "disabled",
+  "description"
+ ],
+ "fields": [
+  {
+   "columns": 3,
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "applicable_to_cost_recovery",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Applicable To Cost Recovery"
+  },
+  {
+   "columns": 2,
+   "fieldname": "requires_old_item_return",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Requires Old Item Return"
+  },
+  {
+   "columns": 2,
+   "fieldname": "requires_attachment",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Requires Attachment"
+  },
+  {
+   "columns": 1,
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled"
+  },
+  {
+   "description": "Guidance shown to supervisors when they pick this reason",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description",
+   "show_description_on_click": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-02 18:11:59.958240",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Replacement Reason",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
