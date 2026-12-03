@@ -372,6 +372,9 @@ frappe.ui.form.on("PPE Repair", {
 					doc.employee = frm.doc.employee;
 					doc.company = frm.doc.company;
 					doc.assignment_type = "Temporary Cover";
+					doc.cover_for = "Employee";
+					// Back when the employee's own item is back from repair
+					doc.cover_return_date = frm.doc.expected_return_date || frappe.datetime.add_days(frappe.datetime.get_today(), 7);
 					doc.source_doctype = "PPE Repair";
 					doc.source_name = frm.doc.name;
 					doc.remarks = __("Temporary cover while {0} is in repair ({1})", [

@@ -14,16 +14,6 @@ frappe.ui.form.on("PPE Assignment", {
 	},
 
 	setup(frm) {
-		// Cancelling an assignment never cascades into the PPE documents that point at it as history
-		// (matches before_cancel on the server); its Material Requests and stock entries still can.
-		frm.ignore_doctypes_on_cancel_all = [
-			"PPE Audit Log",
-			"PPE Inspection",
-			"PPE Repair",
-			"PPE Cleaning",
-			"PPE Exit Clearance",
-			"PPE Assignment",
-		];
 		upande_ppe.set_ppe_item_query(frm, "items");
 		frm.set_query("employee", () => ({ filters: { status: "Active" } }));
 		frm.set_query("issue_warehouse", () => ({ filters: { company: frm.doc.company, is_group: 0 } }));
@@ -72,6 +62,23 @@ frappe.ui.form.on("PPE Assignment", {
 		if (frm.doc.docstatus === 1 && frm.doc.acknowledgement_status === "Pending" && timing === "Before Issue") {
 			frm.set_intro(__("Acknowledgement is required before the store can issue this PPE."), "orange");
 		}
+	},
+
+	// A visitor's cover: approver and cost center follow the host employee
+	cover_for(frm) {
+		if (frm.doc.cover_for === "Visitor") {
+			frm.set_value("employee", "");
+			if (frm.doc.host_employee) frm.events.host_employee(frm);
+		} else {
+			frm.set_value({ host_employee: "", visitor_name: "" });
+		}
+	},
+
+	host_employee(frm) {
+		if (!frm.doc.host_employee || frm.doc.cover_for !== "Visitor") return;
+		frappe
+			.xcall("upande_ppe.ppe_management.approvers.get_default_ppe_approver", { employee: frm.doc.host_employee })
+			.then((approver) => frm.set_value("ppe_approver", approver || ""));
 	},
 
 	employee(frm) {
@@ -394,18 +401,29 @@ frappe.ui.form.on("PPE Assignment", {
 		}
 	},
 
+	// A temporary cover is expected back by its Return By date
 	add_cover_buttons(frm) {
 		const doc = frm.doc;
+		const esc = frappe.utils.escape_html;
+		const who = doc.cover_for === "Visitor" ? __("the visitor {0}", [esc(doc.visitor_name || "")]) : __("the employee");
+		const due = doc.cover_return_date;
+		const overdue = due && frappe.datetime.get_diff(frappe.datetime.get_today(), due) > 0;
+		const repair =
+			doc.source_doctype === "PPE Repair" && doc.source_name
+				? " " +
+				  __("Lent while the employee's own item is in repair ({0}).", [
+						`<a href="/app/ppe-repair/${encodeURIComponent(doc.source_name)}">${esc(doc.source_name)}</a>`,
+				  ])
+				: "";
 		frm.set_intro(
-			__("Temporary cover while the employee's own item is in repair ({0}). When it comes back, collect the cover or let the employee keep it.", [
-				`<a href="/app/ppe-repair/${encodeURIComponent(doc.source_name)}">${frappe.utils.escape_html(doc.source_name)}</a>`,
-			]),
-			"orange"
+			(overdue
+				? __("Temporary cover with {0} was due back on {1}.", [who, frappe.datetime.str_to_user(due)])
+				: __("Temporary cover with {0}, due back by {1}.", [who, due ? frappe.datetime.str_to_user(due) : "—"])) + repair,
+			overdue ? "red" : "orange"
 		);
-		const group = __("Actions");
-		const act = (method, title, label) =>
+		const act = (method, title, label, reqd) =>
 			frappe.prompt(
-				{ fieldtype: "Small Text", fieldname: "remarks", label: __("Remarks") },
+				{ fieldtype: "Small Text", fieldname: "remarks", label: reqd ? __("What happened") : __("Remarks"), reqd: reqd ? 1 : 0 },
 				(v) =>
 					frappe
 						.xcall(`${ASSIGNMENT_METHOD}.${method}`, { name: doc.name, remarks: v.remarks })
@@ -413,18 +431,24 @@ frappe.ui.form.on("PPE Assignment", {
 				title,
 				label
 			);
+		frm.add_custom_button(__("Return Cover to Store"), () =>
+			act("return_temporary_cover", __("Return Temporary Cover"), __("Return"))
+		).addClass("btn-primary");
+		const group = __("Actions");
+		if (doc.cover_for !== "Visitor") {
+			frm.add_custom_button(
+				__("Employee Keeps It"),
+				() =>
+					frappe.confirm(
+						__("Only when it has been agreed: the cover stays with the employee and this becomes an Additional Issue. Continue?"),
+						() => act("keep_temporary_cover", __("Keep as Additional Issue"), __("Keep"))
+					),
+				group
+			);
+		}
 		frm.add_custom_button(
-			__("Return Cover to Store"),
-			() => act("return_temporary_cover", __("Return Temporary Cover"), __("Return")),
-			group
-		);
-		frm.add_custom_button(
-			__("Employee Keeps It"),
-			() =>
-				frappe.confirm(
-					__("The cover stays with the employee and this becomes an Additional Issue. Continue?"),
-					() => act("keep_temporary_cover", __("Keep as Additional Issue"), __("Keep"))
-				),
+			__("Not Returned"),
+			() => act("cover_not_returned", __("Cover Not Returned"), __("Mark Not Returned"), true),
 			group
 		);
 	},
@@ -433,6 +457,7 @@ frappe.ui.form.on("PPE Assignment", {
 	add_view_buttons(frm) {
 		const doc = frm.doc;
 		const view = __("View");
+		if (!doc.employee) return; // a visitor's cover has no employee reports
 		const open_report = (report, options) => upande_ppe.preview_report(report, options, `${__(report)} · ${doc.employee_name}`);
 		const year_ago = frappe.datetime.add_months(frappe.datetime.get_today(), -12);
 		frm.add_custom_button(__("Employee PPE Holdings"), () => open_report("Employee PPE Holdings", { company: doc.company, employee: doc.employee }), view);

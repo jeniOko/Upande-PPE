@@ -1,5 +1,5 @@
 frappe.listview_settings["PPE Assignment"] = {
-	add_fields: ["status", "acknowledgement_status", "charge_status", "cover_status"],
+	add_fields: ["status", "acknowledgement_status", "charge_status", "cover_status", "cover_for"],
 	has_indicator_for_draft: 1,
 	get_indicator: upande_ppe.status_indicator({
 		Draft: "red",
@@ -15,7 +15,7 @@ frappe.listview_settings["PPE Assignment"] = {
 		assignment_type(value, df, doc) {
 			const html =
 				value === "Temporary Cover" && doc.cover_status === "On Cover"
-					? `${__(value)} ${upande_ppe.pill(__("On Cover"), "orange")}`
+					? `${__(value)} ${upande_ppe.pill(doc.cover_for === "Visitor" ? __("Visitor") : __("On Cover"), "orange")}`
 					: __(value);
 			return upande_ppe.filterable(html, "assignment_type", value);
 		},

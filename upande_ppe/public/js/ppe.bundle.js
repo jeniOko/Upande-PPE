@@ -16,10 +16,29 @@ upande_ppe.SUBMITTABLE = [
 	"PPE Disposal",
 	"PPE Exit Clearance",
 ];
+// Cancelling a PPE document undoes what it posted on the server (its stock entries, unpaid
+// recovery); documents that are shared, downstream or only history never block it. So Frappe's
+// "Cancel All" dialog must not try to cancel them first.
+upande_ppe.CANCEL_IGNORED = [
+	"PPE Audit Log",
+	"Stock Entry",
+	"Material Request",
+	"Additional Salary",
+	"Journal Entry",
+	"Payment Entry",
+	"Full and Final Statement",
+	"Purchase Order",
+	"Purchase Receipt",
+	"Purchase Invoice",
+	"Employee Separation",
+	"Employee Onboarding",
+	...upande_ppe.SUBMITTABLE,
+];
 upande_ppe.SUBMITTABLE.forEach((doctype) =>
 	frappe.ui.form.on(doctype, {
 		setup(frm) {
 			frm.show_submit_message = () => {};
+			frm.ignore_doctypes_on_cancel_all = upande_ppe.CANCEL_IGNORED;
 		},
 	})
 );

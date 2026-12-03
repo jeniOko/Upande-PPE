@@ -142,7 +142,9 @@ class PPEInspection(Document):
 			)
 
 	def before_cancel(self):
-		self.ignore_linked_doctypes = ("PPE Audit Log", "PPE Repair", "PPE Assignment")
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED
+
+		self.ignore_linked_doctypes = (*CANCEL_IGNORED, "PPE Repair", "PPE Assignment")
 
 	def on_cancel(self):
 		self.cancel_replacement_draft()
@@ -244,12 +246,8 @@ class PPEInspection(Document):
 			# Unlink first: the draft cannot be deleted while this inspection points at it
 			self.db_set("replacement_assignment", None)
 			frappe.delete_doc("PPE Assignment", draft, ignore_permissions=True)
-		elif docstatus == 1:
-			frappe.throw(
-				_("Replacement {0} has been submitted. Cancel it first.").format(
-					get_link_to_form("PPE Assignment", self.replacement_assignment)
-				)
-			)
+		# A submitted replacement stands on its own (the employee may already have the new PPE);
+		# it keeps pointing here as history and does not stop the cancel
 
 	def make_replacement_for(self, rows):
 		"""One draft Replacement assignment for every item this inspection found unfit."""

@@ -17,7 +17,7 @@ from upande_ppe.ppe_management.approvers import (
 	share_with_approver,
 )
 from upande_ppe.ppe_management.inspection_plan import cancel_planned, plan_next
-from upande_ppe.ppe_management.charges import block_cancel_with_recovery, open_charge, refresh_charge
+from upande_ppe.ppe_management.charges import open_charge, refresh_charge
 from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_entitlements
 from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_kit_lines as get_merged_kit_lines
 from upande_ppe.ppe_management.utils import (
@@ -58,6 +58,29 @@ class PPEAssignment(Document):
 	def is_opening_entry(self):
 		return self.is_opening == "Yes"
 
+	@property
+	def is_visitor(self):
+		return self.assignment_type == "Temporary Cover" and self.cover_for == "Visitor"
+
+	@property
+	def responsible_employee(self):
+		"""Whose approver and cost center apply: the employee, or a visitor's host."""
+		return self.host_employee if self.is_visitor else self.employee
+
+	def set_visitor(self):
+		if not self.is_visitor:
+			for f in ("visitor_name", "visitor_organisation", "visitor_id_number", "visitor_phone", "host_employee", "host_employee_name"):
+				self.set(f, None)
+			if self.assignment_type != "Temporary Cover":
+				self.cover_for = "Employee"
+			return
+		if not (self.visitor_name or "").strip():
+			frappe.throw(_("Enter the visitor's name."))
+		if not self.host_employee:
+			frappe.throw(_("Choose the Host Employee responsible for the visitor."))
+		self.employee = None
+		self.employee_name = self.visitor_name.strip()
+
 	def onload(self):
 		self.set_onload("unsized_rows", unsized_rows(self) if self.docstatus == 0 else [])
 		# Requests left as drafts (PPE Settings: Create as Draft) wait for the PPE Approver
@@ -71,6 +94,7 @@ class PPEAssignment(Document):
 		)
 
 	def validate(self):
+		self.set_visitor()
 		if self.assignment_type == "Replacement":
 			self.ppe_kit = None  # a replacement lists the items being replaced, not a kit
 		self.validate_opening()
@@ -107,6 +131,9 @@ class PPEAssignment(Document):
 			log_event(_("Policy changed"), "Acknowledgement", reference=self, remarks=f"{before.policy or '-'} → {self.policy or '-'}")
 
 	def on_update(self):
+		if self.is_visitor and self.visitor_name:
+			# Name is fetched from Employee, which a visitor's cover leaves empty; store the visitor's
+			self.db_set("employee_name", self.visitor_name.strip(), update_modified=False)
 		if self.docstatus == 0 and self.ppe_approver:
 			share_with_approver(self)
 			before = self.get_doc_before_save()
@@ -167,16 +194,65 @@ class PPEAssignment(Document):
 		open_charge(self)
 
 	def before_cancel(self):
-		# PPE documents point back here as history (the inspection that raised a replacement,
-		# a repair's temporary cover, the log); they never stop a cancel. Issued items do (on_cancel).
+		"""Cancelling undoes what the assignment posted: unpaid recovery, its returns, then its
+		issues. Documents that only point here as history never stop it."""
+		from upande_ppe.ppe_management.charges import release_recovery
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED, reverse_owned_entries
+
 		self.ignore_linked_doctypes = (
-			"PPE Audit Log",
+			*CANCEL_IGNORED,
 			"PPE Inspection",
 			"PPE Repair",
 			"PPE Cleaning",
 			"PPE Exit Clearance",
 			"PPE Assignment",
+			"Bulk PPE Assignment",
 		)
+		release_recovery(self)
+		reverse_owned_entries(self)  # returns and old-PPE collections posted from here
+		if not self.is_opening_entry:
+			self.reverse_issues()
+		# Undoing those entries updated this assignment's lines in the database; take those values,
+		# or the cancel would save the old ones back over them
+		for d in self.items:
+			fresh = frappe.db.get_value(
+				"PPE Assignment Item",
+				d.name,
+				["issued_qty", "returned_qty", "amount", "rate", "issue_date", "expiry_date", "stock_entry", "holding_status", "old_item_returned"],
+				as_dict=True,
+			)
+			if fresh:
+				d.update(fresh)
+
+	def reverse_issues(self):
+		"""Cancel the issue entries for this assignment (which puts its holdings back). An entry
+		that also issued PPE to other assignments cannot be split: it is named, to cancel directly."""
+		from upande_ppe.ppe_management.stock import cancel_ppe_stock_entry
+
+		entries = frappe.get_all(
+			"Stock Entry Detail",
+			filters={"ppe_assignment": self.name, "docstatus": 1, "parenttype": "Stock Entry"},
+			pluck="parent",
+			distinct=True,
+		)
+		shared = []
+		for name in entries:
+			if frappe.db.get_value("Stock Entry", name, "stock_entry_type") != "PPE Issue":
+				continue
+			others = frappe.db.exists(
+				"Stock Entry Detail", {"parent": name, "ppe_assignment": ["not in", [self.name, ""]]}
+			)
+			if others:
+				shared.append(name)
+			else:
+				cancel_ppe_stock_entry(name)
+		if shared:
+			frappe.throw(
+				_("{0} also issued PPE on other assignments, so it cannot be cancelled from here. Cancel that stock entry directly (it puts every assignment on it back), then cancel this one.").format(
+					", ".join(get_link_to_form("Stock Entry", e) for e in shared)
+				),
+				title=_("Shared Issue Entry"),
+			)
 
 	def on_cancel(self):
 		if self.employee_onboarding:
@@ -186,48 +262,10 @@ class PPEAssignment(Document):
 		if self.is_opening_entry:
 			self.cancel_opening()
 			return
-		if any(flt(d.issued_qty) > 0 for d in self.items):
-			entries = frappe.get_all(
-				"Stock Entry Detail",
-				filters={"ppe_assignment": self.name, "docstatus": 1, "parenttype": "Stock Entry"},
-				pluck="parent",
-				distinct=True,
-			)
-			frappe.throw(
-				_("Items have already been issued. Cancel the issue stock entries first: {0}").format(
-					", ".join(get_link_to_form("Stock Entry", e) for e in sorted(set(entries)))
-				),
-				title=_("Already Issued"),
-			)
-		block_cancel_with_recovery(self)
-		self.reverse_received_returns()
 		for mr_name in (self.material_request, self.purchase_material_request):
 			cancel_material_request(mr_name, self)
 		self.set_status(update=True)
 		log_event(_("Assignment cancelled"), "Approval", reference=self)
-
-	def reverse_received_returns(self):
-		"""Undo Return of Old PPE entries posted against this assignment before issue."""
-		from upande_ppe.ppe_management.stock import cancel_ppe_stock_entry
-
-		entries = frappe.get_all(
-			"Stock Entry Detail",
-			filters={"ppe_document_type": self.doctype, "ppe_document": self.name, "docstatus": 1},
-			pluck="parent",
-			distinct=True,
-		)
-		for se_name in entries:
-			details = frappe.get_all(
-				"Stock Entry Detail", filters={"parent": se_name}, fields=["name", "ppe_assignment_item"]
-			)
-			if frappe.db.exists("PPE Disposal Item", {"collection_detail": ["in", [d.name for d in details]], "docstatus": 1}):
-				frappe.throw(_("Returned items from {0} have already been disposed of.").format(se_name))
-			cancel_ppe_stock_entry(se_name)
-			for d in details:
-				if d.ppe_assignment_item:
-					status = frappe.db.get_value("PPE Assignment Item", d.ppe_assignment_item, "holding_status")
-					previous = get_previous_holding_status(d.ppe_assignment_item, status)
-					set_holding_status(d.ppe_assignment_item, previous, reference=self, event=_("Return reversed"))
 
 	# ── approval (the HRMS leave-approver pattern) ───────────────────────────
 
@@ -243,8 +281,8 @@ class PPEAssignment(Document):
 			)
 
 	def set_ppe_approver(self):
-		if not self.ppe_approver and self.employee and self.docstatus == 0:
-			self.ppe_approver = get_default_ppe_approver(self.employee)
+		if not self.ppe_approver and self.responsible_employee and self.docstatus == 0:
+			self.ppe_approver = get_default_ppe_approver(self.responsible_employee)
 		if self.ppe_approver and (not self.ppe_approver_name or self.has_value_changed("ppe_approver")):
 			self.ppe_approver_name = frappe.utils.get_fullname(self.ppe_approver)
 		elif not self.ppe_approver:
@@ -272,7 +310,7 @@ class PPEAssignment(Document):
 				),
 				frappe.PermissionError,
 			)
-		if self.approval_status == "Approved" and frappe.db.get_value("Employee", self.employee, "user_id") == frappe.session.user:
+		if self.approval_status == "Approved" and self.employee and frappe.db.get_value("Employee", self.employee, "user_id") == frappe.session.user:
 			frappe.throw(_("You cannot approve your own PPE request."), title=_("Self-approval Not Allowed"))
 		if self.approval_status == "Rejected" and not (self.approver_remarks or "").strip():
 			frappe.throw(_("Give the reason for rejecting in Approver Remarks."))
@@ -283,8 +321,10 @@ class PPEAssignment(Document):
 		defaults = get_company_defaults(self.company)
 		if not self.issue_warehouse:
 			self.issue_warehouse = defaults.get("issue_warehouse")
-		if not self.cost_center or (self.docstatus == 0 and self.has_value_changed("employee")):
-			self.cost_center = get_cost_center(self.company, self.employee)
+		if not self.cost_center or (
+			self.docstatus == 0 and (self.has_value_changed("employee") or self.has_value_changed("host_employee"))
+		):
+			self.cost_center = get_cost_center(self.company, self.responsible_employee)
 		if self.docstatus == 0 and defaults.get("ppe_policy"):
 			# The assignment keeps the version that was in force when it was raised
 			self.policy = self.policy or defaults.ppe_policy
@@ -397,11 +437,14 @@ class PPEAssignment(Document):
 		log_event(_("Opening entry cancelled"), "Holding", reference=self)
 
 	def validate_employee(self):
-		emp = frappe.db.get_value("Employee", self.employee, ["status", "company"], as_dict=True)
+		who = self.responsible_employee
+		if not who:
+			frappe.throw(_("Choose the Employee."))
+		emp = frappe.db.get_value("Employee", who, ["status", "company", "employee_name"], as_dict=True)
 		if emp.company != self.company:
-			frappe.throw(_("Employee {0} belongs to {1}.").format(self.employee, emp.company))
+			frappe.throw(_("Employee {0} belongs to {1}.").format(who, emp.company))
 		if emp.status != "Active" and self.docstatus == 0 and not self.flags.ignore_employee_status:
-			frappe.throw(_("Employee {0} is {1}.").format(self.employee_name, _(emp.status)), title=_("Inactive Employee"))
+			frappe.throw(_("Employee {0} is {1}.").format(emp.employee_name, _(emp.status)), title=_("Inactive Employee"))
 
 	def validate_items(self):
 		validate_ppe_items(self.items)
@@ -480,11 +523,10 @@ class PPEAssignment(Document):
 	def validate_cover(self):
 		if self.assignment_type != "Temporary Cover":
 			return
-		if self.source_doctype != "PPE Repair" or not self.source_name:
-			frappe.throw(
-				_("Create a Temporary Cover from the PPE Repair (Create > Temporary Cover), so it is tied to the item in repair."),
-				title=_("Temporary Cover"),
-			)
+		if not self.cover_return_date:
+			frappe.throw(_("Set the Return By date: a temporary cover is expected back."))
+		if getdate(self.cover_return_date) < getdate(self.posting_date):
+			frappe.throw(_("Return By cannot be before the Posting Date."))
 		if self.docstatus != 0:
 			return
 		covered = [d.covers for d in self.items if d.covers]
@@ -525,6 +567,10 @@ class PPEAssignment(Document):
 
 	def set_approval_flags(self):
 		"""Over-entitlement and early-replacement flags the approver sees highlighted."""
+		if not self.employee:  # a visitor's cover: no kit to measure against
+			for d in self.items:
+				d.over_entitlement = d.early_replacement = 0
+			return
 		entitlements = get_entitlements(self.employee, self.company, self.ppe_kit)
 		warning = flt(get_settings().early_replacement_warning)
 		replaced = {d.replaces for d in self.items if d.replaces}
@@ -760,7 +806,10 @@ def cancel_material_request(name, assignment):
 	if docstatus == 0:
 		frappe.delete_doc("Material Request", name, ignore_permissions=True, force=True)
 		return
+	from upande_ppe.ppe_management.stock import PPE_DOCTYPES
+
 	mr.flags.ignore_permissions = True
+	mr.ignore_linked_doctypes = PPE_DOCTYPES
 	mr.cancel()
 
 
@@ -1438,9 +1487,31 @@ def return_temporary_cover(name, remarks=None):
 
 
 @frappe.whitelist()
-def keep_temporary_cover(name, remarks=None):
-	"""The employee keeps the cover: it becomes an ordinary Additional Issue."""
+def cover_not_returned(name, remarks=None):
+	"""The cover did not come back: its items are marked Lost and the cover is closed."""
 	doc = get_cover_for_action(name)
+	if not (remarks or "").strip():
+		frappe.throw(_("Say what happened to the cover."))
+	issued = [d for d in doc.items if flt(d.issued_qty) > 0 and d.holding_status in ACTIVE_HOLDING_STATUSES]
+	for d in issued:
+		set_holding_status(d.name, "Lost", reference=doc, event=_("Temporary cover not returned"), remarks=remarks)
+	if not any(flt(d.issued_qty) > 0 for d in doc.items):
+		for mr_name in (doc.material_request, doc.purchase_material_request):
+			cancel_material_request(mr_name, doc)
+	doc.db_set("cover_status", "Not Returned", update_modified=False)
+	doc.reload()
+	doc.set_status(update=True)
+	log_event(_("Temporary cover not returned"), "Holding", reference=doc, remarks=remarks)
+	add_comment(doc, _("Temporary cover not returned: {0}").format(remarks))
+	return doc.name
+
+
+@frappe.whitelist()
+def keep_temporary_cover(name, remarks=None):
+	"""Only when agreed: the employee keeps the cover and it becomes an ordinary Additional Issue."""
+	doc = get_cover_for_action(name)
+	if doc.is_visitor:
+		frappe.throw(_("A visitor cannot keep a temporary cover. Return it, or record it as Not Returned."))
 	doc.db_set({"assignment_type": "Additional Issue", "cover_status": "Kept by Employee"})
 	if is_enabled("auto_create_inspection_schedule"):
 		for d in doc.items:

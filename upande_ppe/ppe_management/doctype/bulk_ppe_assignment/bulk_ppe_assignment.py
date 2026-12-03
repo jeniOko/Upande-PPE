@@ -145,32 +145,45 @@ class BulkPPEAssignment(Document):
 		)
 
 	def before_cancel(self):
-		issued = frappe.db.sql(
-			"""select distinct ai.parent from `tabPPE Assignment Item` ai
-			join `tabPPE Assignment` a on a.name = ai.parent
-			where a.bulk_ppe_assignment = %s and a.docstatus = 1 and ai.issued_qty > 0""",
-			self.name,
+		"""Cancelling the batch cancels its consolidated issue entries (those issuing only this
+		batch's assignments), then each assignment undoes the rest of what it posted (on_cancel)."""
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED, cancel_ppe_stock_entry
+
+		self.ignore_linked_doctypes = (*CANCEL_IGNORED, "PPE Assignment")
+		ours = set(frappe.get_all("PPE Assignment", filters={"bulk_ppe_assignment": self.name}, pluck="name"))
+		if not ours:
+			return
+		entries = frappe.get_all(
+			"Stock Entry Detail",
+			filters={"ppe_assignment": ["in", list(ours)], "docstatus": 1, "parenttype": "Stock Entry"},
+			pluck="parent",
+			distinct=True,
 		)
-		if issued:
-			frappe.throw(
-				_("PPE has already been issued on {0}. Cancel those stock entries first.").format(
-					", ".join(r[0] for r in issued)
-				),
-				title=_("Already Issued"),
+		for name in entries:
+			if frappe.db.get_value("Stock Entry", name, "stock_entry_type") != "PPE Issue":
+				continue
+			on_entry = set(
+				frappe.get_all("Stock Entry Detail", filters={"parent": name, "ppe_assignment": ["is", "set"]}, pluck="ppe_assignment")
 			)
+			if on_entry <= ours:
+				cancel_ppe_stock_entry(name)
 
 	def on_cancel(self):
-		for mr in (self.material_request, self.purchase_material_request):
-			if mr and frappe.db.get_value("Material Request", mr, "docstatus") == 1:
-				doc = frappe.get_doc("Material Request", mr)
-				doc.flags.ignore_permissions = True
-				doc.cancel()
+		from upande_ppe.ppe_management.stock import PPE_DOCTYPES
+
+		# The assignments first (each undoes what it posted), then the consolidated requests
 		for name in frappe.get_all(
 			"PPE Assignment", filters={"bulk_ppe_assignment": self.name, "docstatus": 1}, pluck="name"
 		):
 			a = frappe.get_doc("PPE Assignment", name)
 			a.flags.ignore_permissions = True
 			a.cancel()
+		for mr in (self.material_request, self.purchase_material_request):
+			if mr and frappe.db.get_value("Material Request", mr, "docstatus") == 1:
+				doc = frappe.get_doc("Material Request", mr)
+				doc.flags.ignore_permissions = True
+				doc.ignore_linked_doctypes = PPE_DOCTYPES
+				doc.cancel()
 		self.db_set("status", "Cancelled")
 		log_event(_("Bulk assignment cancelled"), "Approval", reference=self)
 

@@ -46,12 +46,25 @@ def open_charge(doc):
 		log_event(_("Charge opened"), "Charge", reference=doc, amount=doc.computed_amount)
 
 
-def block_cancel_with_recovery(doc):
-	if doc.get("additional_salary") or doc.get("recovery_journal_entry") or doc.get("full_and_final_statement"):
-		frappe.throw(
-			_("Reverse the cost recovery first (Additional Salary, Journal Entry or Full and Final line), then cancel."),
-			title=_("Recovery in Progress"),
-		)
+def release_recovery(doc):
+	"""Cancelling a PPE document: undo the cost recovery that has not been paid yet (Additional
+	Salary not on a submitted slip, a Journal Entry with no payment, a draft Full and Final line).
+	Recovery already paid or finalised in payroll stops the cancel, with what to do instead."""
+	if not (doc.get("additional_salary") or doc.get("recovery_journal_entry") or doc.get("full_and_final_statement")):
+		return
+	cancel_unrecovered(doc, _("{0} cancelled").format(doc.name))
+	left = []
+	if doc.get("recovery_journal_entry"):
+		left.append(_("payments were received against Journal Entry {0}: refund or cancel the payment first").format(doc.recovery_journal_entry))
+	if doc.get("full_and_final_statement"):
+		left.append(_("Full and Final Statement {0} is submitted: settle it in payroll").format(doc.full_and_final_statement))
+	if left:
+		frappe.throw("<br>".join(left), title=_("Recovery Already Made"))
+	doc.db_set(
+		{"additional_salary": None, "recovery_journal_entry": None, "full_and_final_statement": None},
+		update_modified=False,
+	)
+
 
 
 # ── actions ──────────────────────────────────────────────────────────────────
@@ -466,6 +479,8 @@ def cancel_unrecovered(doc, reason):
 				)
 			)
 		addl = frappe.get_doc("Additional Salary", doc.additional_salary)
+		# Unlink first, so this document's link does not stop the Additional Salary's cancel
+		frappe.db.set_value(doc.doctype, doc.name, "additional_salary", None, update_modified=False)
 		if addl.docstatus == 1:
 			addl.flags.ignore_permissions = True
 			addl.cancel()
@@ -481,6 +496,7 @@ def cancel_unrecovered(doc, reason):
 			doc.full_and_final_statement = None
 	if doc.get("recovery_journal_entry") and not doc.get("payment_entries"):
 		je = frappe.get_doc("Journal Entry", doc.recovery_journal_entry)
+		frappe.db.set_value(doc.doctype, doc.name, "recovery_journal_entry", None, update_modified=False)
 		if je.docstatus == 1:
 			je.flags.ignore_permissions = True
 			je.cancel()

@@ -7,7 +7,6 @@ from frappe.model.document import Document
 from frappe.utils import add_days, cint, flt, get_link_to_form, getdate, now_datetime, nowdate
 
 from upande_ppe.ppe_management.charges import (
-	block_cancel_with_recovery,
 	cancel_unrecovered,
 	open_charge,
 	refresh_charge,
@@ -19,6 +18,7 @@ from upande_ppe.ppe_management.utils import (
 	add_comment,
 	check_charge_approver,
 	get_holding,
+	get_previous_holding_status,
 	get_settings,
 	log_event,
 	set_holding_status,
@@ -72,17 +72,25 @@ class PPEExitClearance(Document):
 			self.update_separation("Working")
 
 	def before_cancel(self):
-		posted = [str(d.idx) for d in self.items if d.stock_entry]
-		if posted:
-			frappe.throw(
-				_("Rows {0} have returns posted to stock. Reverse those stock entries before cancelling.").format(
-					", ".join(posted)
-				),
-				title=_("Returns Posted"),
-			)
-		block_cancel_with_recovery(self)
+		"""Cancelling undoes what the clearance posted: unpaid recovery and the returns it received."""
+		from upande_ppe.ppe_management.charges import release_recovery
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED, reverse_owned_entries
+
+		self.ignore_linked_doctypes = (*CANCEL_IGNORED, "Employee Separation", "PPE Assignment")
+		release_recovery(self)
+		reverse_owned_entries(self)
 
 	def on_cancel(self):
+		# Items it marked Not Returned or wrote off are back to what they were before
+		for d in self.items:
+			status = frappe.db.get_value("PPE Assignment Item", d.ppe_assignment_item, "holding_status")
+			if d.return_outcome in ("Not Returned", "Written Off") and status in ("Lost", "Written Off"):
+				set_holding_status(
+					d.ppe_assignment_item,
+					get_previous_holding_status(d.ppe_assignment_item, status),
+					reference=self,
+					event=_("Exit clearance cancelled"),
+				)
 		self.db_set("status", "Cancelled")
 		log_event(_("Exit clearance cancelled"), "Holding", reference=self)
 		self.update_separation("Open", reopen=True)

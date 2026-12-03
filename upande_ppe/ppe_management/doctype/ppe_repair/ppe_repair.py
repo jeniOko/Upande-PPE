@@ -9,7 +9,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, flt, get_link_to_form, getdate, now_datetime
 
-from upande_ppe.ppe_management.charges import block_cancel_with_recovery, open_charge, refresh_charge
+from upande_ppe.ppe_management.charges import open_charge, refresh_charge
 from upande_ppe.ppe_management.doctype.ppe_cleaning.ppe_cleaning import (
 	biometric_receipt,
 	compute_status,
@@ -113,10 +113,17 @@ class PPERepair(Document):
 				link_cleaning_row(d, self.name, "Sent for Repair")
 		self.set_status(update=True)
 
+	def before_cancel(self):
+		"""Cancelling undoes what the repair posted: unpaid recovery and its materials entry. The
+		service request and any temporary cover only point here."""
+		from upande_ppe.ppe_management.charges import release_recovery
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED, reverse_owned_entries
+
+		self.ignore_linked_doctypes = (*CANCEL_IGNORED, "PPE Assignment", "PPE Cleaning", "PPE Inspection", "Purchase Invoice")
+		release_recovery(self)
+		reverse_owned_entries(self)
+
 	def on_cancel(self):
-		if self.repair_completed:
-			frappe.throw(_("The repair has been completed and its materials issued, so it cannot be cancelled."))
-		block_cancel_with_recovery(self)
 		for d in self.items:
 			if d.replacement_assignment and frappe.db.get_value("PPE Assignment", d.replacement_assignment, "docstatus") == 0:
 				frappe.delete_doc("PPE Assignment", d.replacement_assignment, ignore_permissions=True)

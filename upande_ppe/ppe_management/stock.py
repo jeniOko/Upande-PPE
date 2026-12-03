@@ -342,6 +342,100 @@ def make_stock_entry(stock_entry_type, company, rows, reference, posting_date=No
 	return se
 
 
+# Documents a PPE document leaves alone when it is cancelled: they are shared, downstream or
+# history, and must not stop the cancel (Frappe's linked-document check and its Cancel All)
+CANCEL_IGNORED = (
+	"PPE Audit Log",
+	"Stock Entry",  # its own entries are undone in before_cancel; others only reference it
+	"Material Request",  # may be consolidated or already ordered; procurement owns it
+	"Additional Salary",  # recovery is released in before_cancel
+	"Journal Entry",
+	"Payment Entry",
+	"Full and Final Statement",
+)
+
+
+def owned_entries(reference, docstatus=1):
+	"""Stock Entries a PPE document posted (its name is on their lines as PPE Document)."""
+	return frappe.get_all(
+		"Stock Entry Detail",
+		filters={"ppe_document_type": reference.doctype, "ppe_document": reference.name, "docstatus": docstatus, "parenttype": "Stock Entry"},
+		pluck="parent",
+		distinct=True,
+	)
+
+
+def reverse_owned_entries(reference):
+	"""Cancelling a PPE document: cancel the stock entries it posted and put the holdings they
+	moved back as they were; delete its drafts. Only items already disposed of stop it."""
+	for name in owned_entries(reference, 0):
+		frappe.delete_doc("Stock Entry", name, ignore_permissions=True, force=True)
+	for name in owned_entries(reference, 1):
+		se = frappe.get_doc("Stock Entry", name)
+		if se.stock_entry_type in RETURN_OUTCOME_BY_TYPE:
+			disposals = frappe.get_all(
+				"PPE Disposal Item",
+				filters={"collection_detail": ["in", [d.name for d in se.items]], "docstatus": 1},
+				pluck="parent",
+				distinct=True,
+			)
+			if disposals:
+				frappe.throw(
+					_("Items received back on {0} have already been disposed of on {1}. Cancel that disposal first.").format(
+						get_link_to_form("Stock Entry", name),
+						", ".join(get_link_to_form("PPE Disposal", d) for d in disposals),
+					),
+					title=_("Already Disposed"),
+				)
+		cancel_ppe_stock_entry(name)
+		if se.stock_entry_type in RETURN_OUTCOME_BY_TYPE:
+			undo_returns(se, reference)
+
+
+def undo_returns(se, reference):
+	"""The holdings a cancelled return / collection entry had received back are with the employee again."""
+	for d in se.items:
+		if not d.get("ppe_assignment_item"):
+			continue
+		h = get_holding(d.ppe_assignment_item)
+		returned = max(flt(h.returned_qty) - flt(d.qty), 0)
+		if h.holding_status in ("Returned", "Returned to Stock"):
+			set_holding_status(
+				h.name,
+				status_before_return(h, reference),
+				reference=reference,
+				event=_("Return reversed"),
+				remarks=_("{0} cancelled").format(se.name),
+				values={"returned_qty": returned},
+			)
+		else:
+			frappe.db.set_value("PPE Assignment Item", h.name, "returned_qty", returned, update_modified=False)
+		for new_row in frappe.get_all("PPE Assignment Item", filters={"replaces": h.name, "docstatus": 1}, pluck="name"):
+			frappe.db.set_value("PPE Assignment Item", new_row, "old_item_returned", 0, update_modified=False)
+		frappe.get_doc("PPE Assignment", h.parent).db_set_totals()
+
+
+def status_before_return(h, reference):
+	"""What the holding was before this document received it back: from the audit row the return
+	itself wrote (later moves, such as a disposal cancelled since, do not count)."""
+	from upande_ppe.ppe_management.utils import get_previous_holding_status
+
+	row = frappe.get_all(
+		"PPE Audit Log",
+		filters={
+			"ppe_assignment_item": h.name,
+			"category": "Holding",
+			"to_status": ["in", ["Returned", "Returned to Stock"]],
+			"reference_doctype": reference.doctype,
+			"reference_name": reference.name,
+		},
+		fields=["from_status"],
+		order_by="name desc",
+		limit=1,
+	)
+	return (row[0].from_status if row else None) or get_previous_holding_status(h.name, h.holding_status)
+
+
 @as_system
 def cancel_ppe_stock_entry(name):
 	if not name or not frappe.db.exists("Stock Entry", name):
@@ -352,6 +446,18 @@ def cancel_ppe_stock_entry(name):
 	se.flags.ignore_permissions = True
 	se.flags.from_ppe_document = True
 	se.cancel()
+
+
+PPE_DOCTYPES = (
+	"PPE Audit Log",
+	"PPE Assignment",
+	"Bulk PPE Assignment",
+	"PPE Inspection",
+	"PPE Cleaning",
+	"PPE Repair",
+	"PPE Disposal",
+	"PPE Exit Clearance",
+)
 
 
 def set_ppe_accounts(se):
@@ -464,7 +570,7 @@ def stock_entry_before_cancel(doc, method=None):
 	owner = next((d for d in doc.items if d.get("ppe_document")), None)
 	if owner and not doc.flags.from_ppe_document:
 		frappe.throw(
-			_("This Stock Entry belongs to {0}. Cancel it from there so the PPE records stay in step.").format(
+			_("This Stock Entry was posted by {0}. Cancel {0} instead: that cancels this entry too and puts the PPE records back.").format(
 				get_link_to_form(owner.ppe_document_type, owner.ppe_document)
 			),
 			title=_("Linked to a PPE Document"),
@@ -472,6 +578,11 @@ def stock_entry_before_cancel(doc, method=None):
 
 
 def stock_entry_on_cancel(doc, method=None):
+	# PPE documents keep a link to the entries they posted, as history; those links never stop
+	# the entry being cancelled. Added here, after ERPNext's on_cancel has set its own list and
+	# before Frappe checks the links.
+	if doc.stock_entry_type in PPE_STOCK_ENTRY_TYPES or doc.flags.from_ppe_document:
+		doc.ignore_linked_doctypes = (*(doc.get("ignore_linked_doctypes") or ()), *PPE_DOCTYPES)
 	if doc.stock_entry_type == "PPE Issue":
 		from upande_ppe.ppe_management.doctype.ppe_assignment.ppe_assignment import sync_issue
 

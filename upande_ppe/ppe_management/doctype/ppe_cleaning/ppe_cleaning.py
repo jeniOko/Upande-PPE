@@ -69,16 +69,18 @@ class PPECleaning(Document):
 			)
 		self.set_status(update=True)
 
+	def before_cancel(self):
+		# A repair raised from a cleaning row, the service request and the log only point here
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED
+
+		self.ignore_linked_doctypes = (*CANCEL_IGNORED, "PPE Repair", "PPE Assignment", "Purchase Invoice")
+
 	def on_cancel(self):
-		moved = [str(d.idx) for d in self.items if d.line_status != "Collected"]
-		if moved:
-			frappe.throw(
-				_("Rows {0} have already been received by the cleaner, so this cleaning cannot be cancelled.").format(
-					", ".join(moved)
-				),
-				title=_("Cleaning Under Way"),
-			)
+		# Items still out for cleaning go back to what they were; items already returned or sent
+		# on to a repair stay as they are
 		for d in self.items:
+			if frappe.db.get_value("PPE Assignment Item", d.ppe_assignment_item, "holding_status") != "In Cleaning":
+				continue
 			set_holding_status(
 				d.ppe_assignment_item,
 				get_previous_holding_status(d.ppe_assignment_item, "In Cleaning"),

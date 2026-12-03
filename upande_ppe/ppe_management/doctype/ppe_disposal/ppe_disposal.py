@@ -81,7 +81,9 @@ class PPEDisposal(Document):
 
 	def before_cancel(self):
 		# The disposal's own stock entry links back here; it is cancelled in on_cancel
-		self.ignore_linked_doctypes = ("Stock Entry", "PPE Audit Log")
+		from upande_ppe.ppe_management.stock import CANCEL_IGNORED
+
+		self.ignore_linked_doctypes = (*CANCEL_IGNORED, "Purchase Order", "Purchase Receipt", "Purchase Invoice")
 
 	def on_cancel(self):
 		cancel_ppe_stock_entry(self.stock_entry)
