@@ -60,6 +60,26 @@ def setup_structure():
 	create_stock_entry_types()
 	add_accounting_dimensions()
 	sync_home_block()
+	sync_app_icon()
+
+
+def sync_app_icon():
+	"""The desk home page's PPE icon shows the same logo as the apps screen: Upande's when
+	upande_core is on the bench, else the PPE logo. Only the app's own logos are swapped, so a
+	logo the client set on the icon stays."""
+	from upande_ppe.branding import PPE_LOGO, UPANDE_LOGO, app_logo
+
+	if not frappe.db.table_exists("Desktop Icon"):
+		return
+	logo = app_logo()
+	for name in frappe.get_all(
+		"Desktop Icon",
+		filters={"app": "upande_ppe", "logo_url": ["in", [PPE_LOGO, UPANDE_LOGO]]},
+		pluck="name",
+	):
+		if frappe.db.get_value("Desktop Icon", name, "logo_url") != logo:
+			frappe.db.set_value("Desktop Icon", name, "logo_url", logo, update_modified=False)
+	frappe.cache.delete_value("desktop_icons")  # per-user icon lists, rebuilt on next load
 
 
 def get_custom_fields():

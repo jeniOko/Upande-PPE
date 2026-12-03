@@ -11,20 +11,12 @@ app_license = "mit"
 required_apps = ["erpnext", "hrms", "upande_stores"]
 
 
-def _app_logo():
-	"""The Upande logo when upande_core is on this bench (its assets are then served), else
-	the PPE logo, drawn like the other HR apps' icons."""
-	from importlib.util import find_spec
-
-	if find_spec("upande_core"):
-		return "/assets/upande_core/images/upande_logo.png"
-	return "/assets/upande_ppe/images/ppe.svg"
-
+from upande_ppe.branding import app_logo
 
 add_to_apps_screen = [
 	{
 		"name": "upande_ppe",
-		"logo": _app_logo(),
+		"logo": app_logo(),
 		"title": "PPE",
 		"route": "/desk/ppe",
 	}
