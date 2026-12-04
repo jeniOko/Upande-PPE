@@ -180,7 +180,19 @@ frappe.ui.form.on("PPE Assignment", {
 		const decide = (decision, remarks) =>
 			frappe
 				.xcall(`${ASSIGNMENT_METHOD}.decide`, { name: doc.name, decision, remarks })
-				.then(() => frm.reload_doc());
+				.then((r) =>
+					frm.reload_doc().then(() => {
+						// Approved, but the store request needs fields PPE cannot fill: ask for them now
+						if (r?.request_fields?.length) frm.events.request_fields_dialog(frm, r.request_fields);
+						else if (r?.request_error) {
+							frappe.msgprint({
+								title: __("Approved, but the Material Request Was Not Created"),
+								message: __("{0}<br><br>Fix it, then use Create > Material Request.", [frappe.utils.escape_html(r.request_error)]),
+								indicator: "orange",
+							});
+						}
+					})
+				);
 		frm.add_custom_button(__("Approve"), () => {
 			if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
 			frappe.confirm(__("Approve this PPE request? The Material Request goes to the store."), () =>
@@ -321,10 +333,40 @@ frappe.ui.form.on("PPE Assignment", {
 					frm.add_custom_button(__("Kit Items"), () => frm.events.get_kit_items(frm), __("Get"));
 				}
 				frm.add_custom_button(__("Current Holdings to Replace"), () => frm.events.get_current_holdings(frm), __("Get"));
+				if (!frm.is_new() && doc.ppe_kit) {
+					frm.add_custom_button(__("Use Alternative"), () => frm.events.use_alternative(frm), __("Actions"));
+				}
 			}
 			return;
 		}
 		if (doc.docstatus !== 1 || doc.approval_status === "Rejected") return;
+
+		// Status menu, as on a Purchase Order
+		if (!doc.is_opening || doc.is_opening === "No") {
+			const st = __("Status");
+			const method = `${ASSIGNMENT_METHOD}.update_assignment_status`;
+			const pending = (doc.items || []).some((d) => flt(d.qty) > flt(d.issued_qty));
+			if (doc.manually_closed) {
+				frm.add_custom_button(__("Re-open"), () => upande_ppe.status_action(frm, method, "Re-open"), st);
+			} else {
+				if (doc.on_hold) frm.add_custom_button(__("Resume"), () => upande_ppe.status_action(frm, method, "Resume"), st);
+				else if (pending) frm.add_custom_button(__("Hold"), () => upande_ppe.status_action(frm, method, "Hold", true), st);
+				frm.add_custom_button(__("Close"), () => upande_ppe.status_action(frm, method, "Close", true), st);
+			}
+			if (doc.on_hold || doc.manually_closed) {
+				frm.set_intro(
+					__("{0}: {1}", [__(doc.on_hold ? "On hold" : "Closed"), frappe.utils.escape_html(doc.status_reason || "")]) +
+						" " +
+						__("Nothing more is issued until it is {0}; returns still work.", [doc.on_hold ? __("resumed") : __("re-opened")]),
+					"orange"
+				);
+			}
+		}
+
+		if (doc.__onload?.can_create_request && frappe.model.can_create("Material Request")) {
+			frm.add_custom_button(__("Material Request"), () => frm.events.create_material_request(frm), __("Create"));
+			frm.set_intro(__("There is no Material Request for this approved request yet. Use Create > Material Request."), "orange");
+		}
 
 		const drafts = doc.__onload?.draft_requests || [];
 		if (drafts.length) {
@@ -378,6 +420,9 @@ frappe.ui.form.on("PPE Assignment", {
 		const unissued = (doc.items || []).filter((d) => !flt(d.issued_qty));
 		if (doc.approval_status === "Approved" && unissued.length) {
 			frm.add_custom_button(__("Change Size"), () => frm.events.change_size(frm), __("Actions"));
+			if (doc.ppe_kit) {
+				frm.add_custom_button(__("Use Alternative"), () => frm.events.use_alternative(frm), __("Actions"));
+			}
 		}
 
 		if (doc.assignment_type === "Temporary Cover" && doc.cover_status === "On Cover") {
@@ -507,6 +552,112 @@ frappe.ui.form.on("PPE Assignment", {
 			}
 
 			field.$wrapper.html(`<div class="ppe-journey">${html}</div>`);
+		});
+	},
+
+	create_material_request(frm, values) {
+		frappe
+			.xcall(`${ASSIGNMENT_METHOD}.create_material_request`, { name: frm.doc.name, values: values || {} })
+			.then((r) => {
+				if (r.request_fields?.length) return frm.events.request_fields_dialog(frm, r.request_fields, values);
+				frappe.show_alert({ message: __("Material Request {0} created", [r.material_request]), indicator: "green" });
+				frm.reload_doc();
+			});
+	},
+
+	// The Material Request has required fields PPE cannot fill (often from another app or a
+	// customisation): ask for them, then create it
+	request_fields_dialog(frm, fields, given) {
+		const d = new frappe.ui.Dialog({
+			title: __("Material Request: Fields Needed"),
+			fields: [
+				{
+					fieldtype: "HTML",
+					options: `<div class="text-muted small">${__(
+						"The request was not created because these required fields are empty. Fill them in to create it. Fields marked Lines apply to every line."
+					)}</div>`,
+				},
+				...fields.map((f) => ({
+					fieldtype: ["Link", "Select", "Date", "Datetime", "Data", "Int", "Float", "Currency", "Check", "Small Text", "Text"].includes(f.fieldtype)
+						? f.fieldtype
+						: "Data",
+					fieldname: f.fieldname.replace(".", "__"),
+					label: f.label,
+					options: f.options,
+					reqd: 1,
+				})),
+			],
+			primary_action_label: __("Create Material Request"),
+			primary_action(v) {
+				const values = Object.assign({}, given || {});
+				Object.entries(v).forEach(([k, val]) => (values[k.replace("__", ".")] = val));
+				d.hide();
+				frm.events.create_material_request(frm, values);
+			},
+		});
+		d.show();
+	},
+
+	// Swap a line for an alternative the employee's kit allows (or back to the kit item)
+	use_alternative(frm) {
+		if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
+		frappe.xcall(`${ASSIGNMENT_METHOD}.get_alternative_lines`, { name: frm.doc.name }).then((lines) => {
+			if (!lines.length) {
+				frappe.msgprint(__("The kit lists no alternatives for the items still to be issued."), __("Use Alternative"));
+				return;
+			}
+			const options = (row) =>
+				((lines.find((l) => l.name === row) || {}).choices || []).map((c) => ({
+					value: c.item_code,
+					label: `${c.item_name}${c.is_alternative ? "" : " · " + __("kit item")}`,
+				}));
+			const d = new frappe.ui.Dialog({
+				title: __("Use Alternative"),
+				fields: [
+					{
+						fieldtype: "Select",
+						fieldname: "row",
+						label: __("Line"),
+						reqd: 1,
+						options: lines.map((l) => ({ value: l.name, label: `${l.idx}. ${l.item_name || l.item_code}` })),
+						default: lines[0].name,
+						change: () => {
+							const row = d && d.get_value("row");
+							if (!row) return;
+							const field = d.get_field("item_code");
+							field.df.options = options(row);
+							field.refresh();
+							d.set_value("item_code", (options(row)[0] || {}).value || "");
+						},
+					},
+					{
+						fieldtype: "Select",
+						fieldname: "item_code",
+						label: __("Issue Instead"),
+						reqd: 1,
+						options: options(lines[0].name),
+						default: (options(lines[0].name)[0] || {}).value,
+					},
+					{ fieldtype: "Small Text", fieldname: "reason", label: __("Why"), placeholder: __("e.g. The kit item is out of stock") },
+					{
+						fieldtype: "HTML",
+						options: `<div class="text-muted small">${__(
+							"Only alternatives set on the PPE Kit are offered. An alternative counts as the kit item, so it needs no new approval; the change is logged."
+						)}</div>`,
+					},
+				],
+				primary_action_label: __("Use"),
+				primary_action(v) {
+					frappe
+						.xcall(`${ASSIGNMENT_METHOD}.use_alternative`, { name: frm.doc.name, row: v.row, item_code: v.item_code, reason: v.reason })
+						.then(() => {
+							d.hide();
+							frappe.show_alert({ message: __("Alternative set"), indicator: "green" });
+							frm.reload_doc();
+						});
+				},
+			});
+			d.show();
 		});
 	},
 

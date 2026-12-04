@@ -6,6 +6,7 @@ frappe.listview_settings["PPE Exit Clearance"] = {
 		"Pending Return": "orange",
 		"Partly Returned": "yellow",
 		"Pending Recovery": "purple",
+		"On Hold": "orange",
 		Cleared: "green",
 		Closed: "darkgrey",
 		Cancelled: "red",

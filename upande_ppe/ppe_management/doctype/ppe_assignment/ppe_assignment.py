@@ -92,6 +92,17 @@ class PPEAssignment(Document):
 				if n and frappe.db.get_value("Material Request", n, "docstatus") == 0
 			],
 		)
+		self.set_onload("can_create_request", self.can_create_request())
+
+	def can_create_request(self):
+		"""Approved, PPE still to issue, and no live store request (never made, failed, cancelled)."""
+		if self.docstatus != 1 or self.approval_status != "Approved" or self.is_opening_entry:
+			return False
+		if cint(self.on_hold) or cint(self.manually_closed):
+			return False
+		if self.material_request and frappe.db.get_value("Material Request", self.material_request, "docstatus") in (0, 1):
+			return False
+		return any(flt(d.qty) > flt(d.issued_qty) for d in self.items)
 
 	def validate(self):
 		self.set_visitor()
@@ -556,7 +567,7 @@ class PPEAssignment(Document):
 			for d in get_kit_lines(self.employee, self.company, self.ppe_kit)
 			if d["requirement"] == "Mandatory"
 		]
-		present = {d.item_code for d in self.items} | {d.template_item for d in self.items if d.template_item}
+		present = {self.kit_key(d.item_code, d.template_item) for d in self.items}
 		missing = [m for m in mandatory if m not in present]
 		if missing:
 			names = [frappe.get_cached_value("Item", m, "item_name") or m for m in missing]
@@ -564,6 +575,19 @@ class PPEAssignment(Document):
 				_("Mandatory kit items cannot be removed from an initial issue:") + "<br>" + "<br>".join(names),
 				title=_("Mandatory Items Missing"),
 			)
+
+	def kit_key(self, item_code, template_item=None):
+		"""The kit item a line counts as: its template for a size, the kit item for an alternative."""
+		if not hasattr(self, "_alternatives"):
+			from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_alternative_map
+
+			self._alternatives = (
+				get_alternative_map(frappe.get_cached_doc("Employee", self.employee), self.company, self.ppe_kit)
+				if self.employee
+				else {}
+			)
+		key = template_item or frappe.get_cached_value("Item", item_code, "variant_of") or item_code
+		return self._alternatives.get(key, key)
 
 	def set_approval_flags(self):
 		"""Over-entitlement and early-replacement flags the approver sees highlighted."""
@@ -588,16 +612,16 @@ class PPEAssignment(Document):
 		):
 			if h.name in replaced:
 				continue
-			key = h.variant_of or h.item_code
+			key = self.kit_key(h.item_code)
 			held[key] = held.get(key, 0) + flt(h.issued_qty)
 
 		requested = {}
 		for d in self.items:
-			key = d.template_item or frappe.get_cached_value("Item", d.item_code, "variant_of") or d.item_code
+			key = self.kit_key(d.item_code, d.template_item)
 			requested[key] = requested.get(key, 0) + flt(d.qty)
 
 		for d in self.items:
-			key = d.template_item or frappe.get_cached_value("Item", d.item_code, "variant_of") or d.item_code
+			key = self.kit_key(d.item_code, d.template_item)
 			d.entitled_qty = entitlements.get(key, entitlements.get(d.item_code, 0))
 			d.held_qty = held.get(key, 0)
 			d.over_entitlement = 1 if d.held_qty + requested[key] > flt(d.entitled_qty) else 0
@@ -624,7 +648,7 @@ class PPEAssignment(Document):
 			return
 		requested, lines = {}, {}
 		for d in self.items:
-			key = d.template_item or frappe.get_cached_value("Item", d.item_code, "variant_of") or d.item_code
+			key = self.kit_key(d.item_code, d.template_item)
 			requested[key] = requested.get(key, 0) + flt(d.qty)
 			lines.setdefault(key, d)
 		blocked = []
@@ -691,6 +715,10 @@ class PPEAssignment(Document):
 			status = "Pending Approval" if self.ppe_approver and self.approval_status == "Open" else "Draft"
 		elif self.approval_status == "Rejected":
 			status = "Rejected"
+		elif cint(self.manually_closed):
+			status = "Closed"
+		elif cint(self.on_hold):
+			status = "On Hold"
 		else:
 			issued = [flt(d.issued_qty) for d in self.items]
 			if not any(issued):
@@ -727,10 +755,35 @@ class PPEAssignment(Document):
 
 	# ── stock ────────────────────────────────────────────────────────────────
 
-	def make_material_request(self):
-		from upande_ppe.ppe_management.stock import make_material_requests
+	def make_material_request(self, values=None, action=None):
+		"""On approval (or Create > Material Request). Never undoes the approval: when the request
+		needs fields PPE cannot fill, they are kept on flags.request_fields for the user to give;
+		any other error is logged and reported."""
+		from upande_ppe.ppe_management.stock import RequestFieldsNeeded, make_material_requests
 
-		mr, purchase_mr = make_material_requests([self])
+		frappe.db.savepoint("ppe_assignment_request")
+		try:
+			mr, purchase_mr = make_material_requests([self], values=values, action=action)
+		except RequestFieldsNeeded as e:
+			frappe.db.rollback(save_point="ppe_assignment_request")
+			self.flags.request_fields = e.fields
+			if values is None:
+				add_comment(
+					self,
+					_("The Material Request was not created: it needs {0}. Use Create > Material Request to fill them in.").format(
+						", ".join(f["label"] for f in e.fields)
+					),
+				)
+			return None
+		except Exception as e:
+			if values is not None:
+				raise  # asked for by hand: show the error as it is
+			frappe.db.rollback(save_point="ppe_assignment_request")
+			frappe.clear_messages()
+			frappe.log_error(title=_("PPE Assignment {0}: Material Request failed").format(self.name))
+			self.flags.request_error = frappe.utils.strip_html(str(e)) or repr(e)
+			add_comment(self, _("The Material Request could not be created: {0}").format(self.flags.request_error))
+			return None
 		self.db_set({"material_request": mr, "purchase_material_request": purchase_mr})
 		for name, event in ((mr, _("Material Request raised")), (purchase_mr, _("Purchase request raised for shortage"))):
 			if name:
@@ -1164,6 +1217,72 @@ def change_size(name, row, item_code, reason=None):
 
 
 @frappe.whitelist()
+def get_alternative_lines(name):
+	"""Lines not yet issued whose kit item has alternatives, each with them (and their sizes)."""
+	from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_alternative_map
+
+	doc = frappe.get_doc("PPE Assignment", name)
+	doc.check_permission("read")
+	if not doc.employee:
+		return []
+	alts = get_alternative_map(frappe.get_cached_doc("Employee", doc.employee), doc.company, doc.ppe_kit)
+	by_kit_item = {}
+	for alt, kit_item in alts.items():
+		by_kit_item.setdefault(kit_item, []).append(alt)
+	out = []
+	for d in doc.items:
+		if flt(d.issued_qty) > 0:
+			continue
+		kit_item = d.alternative_for or doc.kit_key(d.item_code, d.template_item)
+		options = [kit_item, *by_kit_item.get(kit_item, [])] if by_kit_item.get(kit_item) else []
+		choices = []
+		for code in options:
+			sizes = frappe.get_all("Item", filters={"variant_of": code, "disabled": 0}, pluck="name", order_by="name")
+			for c in sizes or [code]:
+				if c != d.item_code:
+					choices.append({"item_code": c, "item_name": frappe.get_cached_value("Item", c, "item_name"), "kit_item": kit_item, "is_alternative": code != kit_item})
+		if choices:
+			out.append({"name": d.name, "idx": d.idx, "item_code": d.item_code, "item_name": d.item_name, "kit_item": kit_item, "choices": choices})
+	return out
+
+
+@frappe.whitelist()
+def use_alternative(name, row, item_code, reason=None):
+	"""Issue an alternative the kit allows (or go back to the kit item) on a line not yet issued.
+	An approved request needs no new approval: the kit already allows it. The change is logged."""
+	doc = frappe.get_doc("PPE Assignment", name)
+	doc.check_permission("write")
+	if doc.docstatus == 2:
+		frappe.throw(_("This request is cancelled."))
+	allowed = {c["item_code"]: c for line in get_alternative_lines(name) if line["name"] == row for c in line["choices"]}
+	if item_code not in allowed:
+		frappe.throw(_("{0} is not an alternative the kit allows for this line.").format(item_code))
+	d = next(x for x in doc.items if x.name == row)
+	choice = allowed[item_code]
+	before = d.item_name or d.item_code
+	values = {
+		"item_code": item_code,
+		"item_name": choice["item_name"],
+		"template_item": frappe.get_cached_value("Item", item_code, "variant_of") or None,
+		"alternative_for": choice["kit_item"] if choice["is_alternative"] else None,
+	}
+	if doc.docstatus == 0:
+		d.update(values)
+		doc.save()
+	else:
+		frappe.db.set_value("PPE Assignment Item", d.name, values, update_modified=False)
+		for mr in (doc.material_request,):
+			if mr and frappe.db.get_value("Material Request", mr, "docstatus") == 0:
+				mri = frappe.db.get_value("Material Request Item", {"parent": mr, "ppe_assignment_item": d.name}, "name")
+				if mri:
+					frappe.db.set_value("Material Request Item", mri, {"item_code": item_code, "item_name": choice["item_name"]})
+	text = _("Alternative item: {0} → {1}").format(before, choice["item_name"]) + (f" ({reason.strip()})" if (reason or "").strip() else "")
+	log_event(_("Alternative item chosen"), "Holding", reference=doc, remarks=text)
+	add_comment(doc, text)
+	return doc.name
+
+
+@frappe.whitelist()
 def get_journey(name):
 	"""Where the request is, for the Connections tab. The step-by-step record is Frappe's
 	Activity and the PPE Audit Log; this is the overview."""
@@ -1380,10 +1499,74 @@ def make_old_ppe_return(name, outcome, holdings, remarks=None):
 	)
 
 
+STATUS_ACTIONS = ("Hold", "Resume", "Close", "Re-open")
+
+
+@frappe.whitelist()
+def update_assignment_status(name, action, reason=None):
+	"""Status > Hold / Resume / Close / Re-open, as on a Purchase Order. Hold stops issuing until
+	resumed; Close ends the request (what is not issued never will be, its own Material Request is
+	stopped). Returns stay open either way: the employee can always hand PPE back."""
+	if action not in STATUS_ACTIONS:
+		frappe.throw(_("Unknown action {0}").format(action))
+	doc = frappe.get_doc("PPE Assignment", name)
+	doc.check_permission("write")
+	if doc.docstatus != 1 or doc.approval_status != "Approved" or doc.is_opening_entry:
+		frappe.throw(_("Only an approved assignment can be put on hold or closed."))
+	reason = (reason or "").strip()
+	if action in ("Hold", "Close") and not reason:
+		frappe.throw(_("Give the reason."))
+	pending = any(flt(d.qty) > flt(d.issued_qty) for d in doc.items)
+	if action == "Hold":
+		if cint(doc.manually_closed) or cint(doc.on_hold):
+			frappe.throw(_("{0} is already {1}.").format(name, _(doc.status)))
+		if not pending:
+			frappe.throw(_("Everything has been issued; there is nothing to hold."))
+		doc.db_set({"on_hold": 1, "status_reason": reason}, update_modified=False)
+	elif action == "Resume":
+		if not cint(doc.on_hold):
+			frappe.throw(_("{0} is not on hold.").format(name))
+		doc.db_set({"on_hold": 0, "status_reason": None}, update_modified=False)
+	elif action == "Close":
+		if cint(doc.manually_closed):
+			frappe.throw(_("{0} is already closed.").format(name))
+		doc.db_set({"manually_closed": 1, "on_hold": 0, "status_reason": reason}, update_modified=False)
+		set_request_status(doc, "Stopped")
+	else:  # Re-open
+		if not cint(doc.manually_closed):
+			frappe.throw(_("{0} is not closed.").format(name))
+		doc.db_set({"manually_closed": 0, "status_reason": None}, update_modified=False)
+		set_request_status(doc, "Submitted")
+	doc.reload()
+	doc.set_status(update=True)
+	text = _("{0}: {1}").format(_(action), reason) if reason else _(action)
+	log_event(_("Assignment {0}").format(_(action).lower()), "Approval", reference=doc, remarks=reason or None)
+	add_comment(doc, text)
+	return doc.status
+
+
+def set_request_status(doc, status):
+	"""Stop (or restart) the assignment's own store request; a consolidated one serves others and
+	is left alone."""
+	mr = doc.material_request
+	if not mr or frappe.db.get_value("Material Request", mr, "docstatus") != 1:
+		return
+	others = frappe.db.exists("Material Request Item", {"parent": mr, "ppe_assignment": ["not in", [doc.name, ""]]})
+	current = frappe.db.get_value("Material Request", mr, "status")
+	if others or (status == "Stopped" and current in ("Stopped", "Issued", "Transferred", "Received", "Ordered")):
+		return
+	if status == "Submitted" and current != "Stopped":
+		return
+	# The document's own method: closing the assignment is the permission that matters here
+	frappe.get_doc("Material Request", mr).update_status(status)
+
+
 @frappe.whitelist()
 def make_ppe_issue_from_assignment(name):
 	doc = frappe.get_doc("PPE Assignment", name)
 	doc.check_permission("read")
+	if cint(doc.on_hold) or cint(doc.manually_closed):
+		frappe.throw(_("{0} is {1}; nothing can be issued until it is resumed or re-opened.").format(name, _(doc.status)))
 	if doc.is_opening_entry:
 		frappe.throw(_("{0} is an opening entry: the PPE was issued before this system, so it is not issued from stock.").format(name))
 	if not doc.material_request:
@@ -1417,7 +1600,31 @@ def decide(name, decision, remarks=None):
 	doc.approval_status = decision
 	doc.approver_remarks = remarks or doc.approver_remarks
 	doc.submit()
-	return doc.name
+	# The approval stands even if the store request could not be made; say why
+	return {
+		"name": doc.name,
+		"request_fields": doc.flags.request_fields,
+		"request_error": doc.flags.request_error,
+	}
+
+
+@frappe.whitelist()
+def create_material_request(name, values=None):
+	"""Create > Material Request on an approved assignment with no live request. Returns the
+	fields still needed (to ask the user), or the new request's name."""
+	doc = frappe.get_doc("PPE Assignment", name)
+	doc.check_permission("write")
+	frappe.has_permission("Material Request", "create", throw=True)
+	if not doc.can_create_request():
+		frappe.throw(_("{0} already has a Material Request, or nothing is left to issue.").format(name))
+	values = frappe.parse_json(values) if isinstance(values, str) else (values or {})
+	# Made by hand even when PPE Settings say Do Not Create: then it starts as a draft
+	action = "Create as Draft" if (get_settings().material_request_action or "") == "Do Not Create" else None
+	doc.make_material_request(values=values, action=action)
+	if doc.flags.request_fields:
+		return {"request_fields": doc.flags.request_fields}
+	doc.reload()
+	return {"material_request": doc.material_request}
 
 
 @frappe.whitelist()

@@ -8,6 +8,7 @@ frappe.listview_settings["PPE Assignment"] = {
 		Rejected: "darkgrey",
 		"Partly Issued": "yellow",
 		Issued: "green",
+		"On Hold": "orange",
 		Closed: "gray",
 		Cancelled: "red",
 	}),

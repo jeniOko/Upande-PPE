@@ -30,7 +30,21 @@ class PPEKit(Document):
 			if flt(d.qty) <= 0:
 				frappe.throw(_("Row {0}: Qty must be more than zero.").format(d.idx))
 		self.specificity = sum(1 for c in KIT_CRITERIA if self.get(c))
+		self.validate_alternatives()
 		self.validate_duplicate_criteria()
+
+	def validate_alternatives(self):
+		on_kit = {d.item_code for d in self.items}
+		validate_ppe_items(self.items, fieldname="alternative_item")
+		for d in self.items:
+			if not d.alternative_item:
+				continue
+			if d.alternative_item == d.item_code:
+				frappe.throw(_("Row {0}: an item cannot be its own alternative.").format(d.idx))
+			if d.alternative_item in on_kit:
+				frappe.throw(
+					_("Row {0}: {1} is already on the kit in its own right.").format(d.idx, frappe.bold(d.alternative_item))
+				)
 
 	def validate_duplicate_criteria(self):
 		"""Two enabled kits with identical criteria would make matching arbitrary."""
@@ -104,6 +118,38 @@ def get_kit_items(employee, company=None, kit=None):
 	emp = frappe.get_doc("Employee", employee)
 	kit, base, items = get_kit_lines(emp, company or emp.company, kit)
 	return {"kit": kit or base, "base_kit": base if kit else None, "items": items}
+
+
+def get_alternative_map(employee_doc, company, kit=None):
+	"""{alternative item (template or item): kit item it stands in for} for the employee's kits."""
+	matched, base = get_matching_kits(employee_doc, company)
+	kit = kit or matched
+	out = {}
+	for kit_name in filter(None, {base, kit}):
+		for d in frappe.get_cached_doc("PPE Kit", kit_name).items:
+			if d.get("alternative_item"):
+				out[d.alternative_item] = d.item_code
+	return out
+
+
+@frappe.whitelist()
+def get_kit_alternatives(employee, company, kit=None, kit_item=None):
+	"""Alternatives the employee's kit allows, for one kit item or all: [{kit_item, item_code, item_name, has_variants}]."""
+	frappe.has_permission("PPE Assignment", "read", throw=True)
+	emp = frappe.get_cached_doc("Employee", employee)
+	rows = []
+	for alt, item in get_alternative_map(emp, company, kit).items():
+		if kit_item and item != kit_item:
+			continue
+		rows.append(
+			{
+				"kit_item": item,
+				"item_code": alt,
+				"item_name": frappe.get_cached_value("Item", alt, "item_name"),
+				"has_variants": frappe.get_cached_value("Item", alt, "has_variants"),
+			}
+		)
+	return rows
 
 
 def get_entitlements(employee, company, kit=None):

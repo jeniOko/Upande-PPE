@@ -64,6 +64,22 @@ upande_ppe.pill = (label, color) =>
 		  )}</span></span>`
 		: "";
 
+// Status > Hold / Close …, as on a Purchase Order: asks for a reason where one is needed
+upande_ppe.status_action = (frm, method, action, ask_reason) => {
+	const run = (reason) =>
+		frappe.xcall(method, { name: frm.doc.name, action, reason }).then(() => {
+			frappe.show_alert({ message: __("{0}: done", [__(action)]), indicator: "green" });
+			frm.reload_doc();
+		});
+	if (!ask_reason) return frappe.confirm(__("{0} {1}?", [__(action), frm.doc.name]), () => run());
+	frappe.prompt(
+		{ fieldtype: "Small Text", fieldname: "reason", label: __("Reason"), reqd: 1 },
+		(v) => run(v.reason),
+		__("{0} {1}", [__(action), frm.doc.name]),
+		__(action)
+	);
+};
+
 // A list-view cell that still filters the list on click, as Frappe's own columns do
 // (a listview formatter replaces Frappe's clickable cell). `filter` defaults to field = value.
 upande_ppe.filterable = (html, fieldname, value, filter) =>

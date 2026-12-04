@@ -76,8 +76,23 @@ frappe.ui.form.on("PPE Exit Clearance", {
 		frm.add_custom_button(__("Print Clearance Form"), () => upande_ppe.open_print(frm, "PPE Clearance Form"), __("Actions"));
 		frm.add_custom_button(__("Email Clearance Form"), () => upande_ppe.email_form(frm, "PPE Clearance Form"), __("Actions"));
 
-		if (doc.status === "Closed") return;
+		// Status menu, as on a Purchase Order
+		const st = __("Status");
+		const method = `${EXIT_METHOD}.update_clearance_status`;
+		if (doc.status === "Closed") {
+			frm.add_custom_button(__("Re-open"), () => upande_ppe.status_action(frm, method, "Re-open"), st);
+			return;
+		}
 		const open = (doc.items || []).filter((d) => !d.processed_on);
+		if (doc.status !== "Cleared") {
+			if (doc.on_hold) frm.add_custom_button(__("Resume"), () => upande_ppe.status_action(frm, method, "Resume"), st);
+			else frm.add_custom_button(__("Hold"), () => upande_ppe.status_action(frm, method, "Hold", true), st);
+			frm.add_custom_button(__("Close"), () => frm.events.close_clearance(frm, open), st);
+		}
+		if (doc.on_hold) {
+			frm.set_intro(__("On hold: {0}. Resume it to receive returns.", [frappe.utils.escape_html(doc.hold_reason || "")]), "orange");
+			return;
+		}
 		// Not Returned items can still be brought back until their charge is decided
 		const decided = ["Approved", "Partly Recovered", "Recovered", "Waived"].includes(doc.charge_status);
 		const receivable = (doc.items || []).filter(
@@ -87,9 +102,6 @@ frappe.ui.form.on("PPE Exit Clearance", {
 			frm.add_custom_button(__("Receive Returned PPE"), () => frm.events.receive_returned(frm, receivable)).addClass(
 				"btn-primary"
 			);
-		}
-		if (doc.status !== "Cleared") {
-			frm.add_custom_button(__("Close Clearance"), () => frm.events.close_clearance(frm, open), __("Actions"));
 		}
 		if (open.length) {
 			const waiting = cint(upande_ppe.settings().exit_return_waiting_period || 0);

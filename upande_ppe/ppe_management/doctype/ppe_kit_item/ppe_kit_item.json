@@ -8,6 +8,7 @@
  "field_order": [
   "item_code",
   "item_name",
+  "alternative_item",
   "item_group",
   "has_variants",
   "cb1",
@@ -17,7 +18,7 @@
  ],
  "fields": [
   {
-   "columns": 3,
+   "columns": 2,
    "fieldname": "item_code",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -26,13 +27,23 @@
    "reqd": 1
   },
   {
-   "columns": 3,
+   "columns": 2,
    "fetch_from": "item_code.item_name",
    "fieldname": "item_name",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Item Name",
    "read_only": 1
+  },
+  {
+   "columns": 2,
+   "description": "May be issued instead of this item (e.g. another brand) and counts as it; a sized item covers all its sizes",
+   "fieldname": "alternative_item",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Alternative Item",
+   "options": "Item",
+   "show_description_on_click": 1
   },
   {
    "fetch_from": "item_code.item_group",
@@ -86,7 +97,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-02 18:11:59.958942",
+ "modified": "2026-12-04 14:19:33.758238",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Kit Item",

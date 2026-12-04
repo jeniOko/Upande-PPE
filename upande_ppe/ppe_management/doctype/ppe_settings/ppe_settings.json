@@ -450,11 +450,11 @@
   },
   {
    "default": "Zero",
-   "description": "Rate for reusable items received back into stock",
+   "description": "Value of PPE returned to the store, per unit. Zero: expensed on issue, back at no value. Remaining Value: the issue value left by remaining life. Original Issue Rate: as issued. Current Valuation Rate: the store's valuation rate for the item now. Last Purchase Rate: the item's last purchase price (its valuation rate if it was never bought).",
    "fieldname": "ppe_return_rate",
    "fieldtype": "Select",
    "label": "PPE Return Rate",
-   "options": "Zero\nRemaining Value",
+   "options": "Zero\nRemaining Value\nOriginal Issue Rate\nCurrent Valuation Rate\nLast Purchase Rate",
    "show_description_on_click": 1
   },
   {
@@ -497,7 +497,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 23:27:33.765557",
+ "modified": "2026-12-04 14:09:18.152910",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Settings",

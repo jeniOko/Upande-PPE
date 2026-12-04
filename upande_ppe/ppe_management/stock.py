@@ -37,11 +37,73 @@ def stamp_owner(doc):
 		doc.db_set("owner", acting_user(), update_modified=False)
 
 
+class RequestFieldsNeeded(frappe.ValidationError):
+	"""The Material Request has required fields (often added by another app or a customisation)
+	that PPE cannot fill; `fields` describes them so the user can be asked."""
+
+	def __init__(self, fields):
+		self.fields = fields
+		super().__init__(_("The Material Request needs: {0}").format(", ".join(f["label"] for f in fields)))
+
+
+NO_INPUT = ("Section Break", "Column Break", "Tab Break", "HTML", "Button", "Table", "Table MultiSelect", "Heading", "Fold")
+
+
+def missing_request_fields(mr):
+	"""Required fields still empty on a built Material Request: header fields, and line fields
+	(asked once, applied to every line, keyed items.<fieldname>)."""
+	out = {}
+	for df in mr.meta.fields:
+		if df.reqd and df.fieldtype not in NO_INPUT and not mr.get(df.fieldname):
+			out[df.fieldname] = df
+	for d in mr.items:
+		for df in d.meta.fields:
+			if df.reqd and df.fieldtype not in NO_INPUT and not d.get(df.fieldname):
+				out[f"items.{df.fieldname}"] = df
+	return [
+		{
+			"fieldname": key,
+			"label": (_("Lines: {0}") if key.startswith("items.") else "{0}").format(_(df.label)),
+			"fieldtype": df.fieldtype,
+			"options": df.options,
+		}
+		for key, df in out.items()
+	]
+
+
+def apply_request_values(mr, values):
+	for key, value in (values or {}).items():
+		if value in (None, ""):
+			continue
+		if key.startswith("items."):
+			for d in mr.items:
+				d.set(key[6:], value)
+		else:
+			mr.set(key, value)
+
+
+def insert_request(mr, values=None):
+	"""Insert a built Material Request, after the values the user gave; when required fields are
+	still empty, raise RequestFieldsNeeded so the user can be asked for them."""
+	apply_request_values(mr, values)
+	mr.flags.ignore_permissions = True
+	frappe.db.savepoint("ppe_request")
+	try:
+		mr.insert()
+	except frappe.MandatoryError:
+		frappe.db.rollback(save_point="ppe_request")
+		frappe.clear_messages()
+		raise RequestFieldsNeeded(missing_request_fields(mr)) from None
+	stamp_owner(mr)
+
+
 @as_system
-def make_material_requests(assignments, warehouse=None, company=None):
-	"""Store request (and purchase request for any shortfall), drafted or submitted per PPE Settings."""
+def make_material_requests(assignments, warehouse=None, company=None, values=None, action=None):
+	"""Store request (and purchase request for any shortfall), drafted or submitted per PPE Settings.
+	`values`: fields the user filled in for required fields PPE cannot fill (see RequestFieldsNeeded).
+	`action` overrides PPE Settings (a request created by hand when the setting is Do Not Create)."""
 	settings = get_settings()
-	action = settings.material_request_action or "Create and Submit"
+	action = action or settings.material_request_action or "Create and Submit"
 	if action == "Do Not Create":
 		return None, None
 	"""One submitted Material Issue request for the open lines of `assignments`,
@@ -88,16 +150,14 @@ def make_material_requests(assignments, warehouse=None, company=None):
 	# Header warehouse only when every line shares one; otherwise each line keeps its own
 	line_warehouses = {d.warehouse for d in mr.items}
 	mr.set_warehouse = line_warehouses.pop() if len(line_warehouses) == 1 else None
-	mr.flags.ignore_permissions = True
-	mr.insert()
-	stamp_owner(mr)
+	insert_request(mr, values)
 	if action == "Create and Submit":
 		mr.submit()
 
 	purchase_mr = None
 	purchase_action = settings.purchase_request_action or "Create and Submit"
 	if purchase_action != "Do Not Create":
-		purchase_mr = make_shortage_request(mr, submit=purchase_action == "Create and Submit")
+		purchase_mr = make_shortage_request(mr, submit=purchase_action == "Create and Submit", values=values)
 	return mr.name, purchase_mr
 
 
@@ -251,7 +311,7 @@ def make_disposal_service_request(disposal, service_item, schedule_date=None):
 	return mr.name
 
 
-def make_shortage_request(issue_mr, submit=True):
+def make_shortage_request(issue_mr, submit=True, values=None):
 	needed = {}
 	for d in issue_mr.items:
 		key = (d.item_code, d.warehouse)
@@ -281,9 +341,7 @@ def make_shortage_request(issue_mr, submit=True):
 				"description": _("PPE shortfall for {0}").format(issue_mr.name),
 			},
 		)
-	pr.flags.ignore_permissions = True
-	pr.insert()
-	stamp_owner(pr)
+	insert_request(pr, values)
 	if submit:
 		pr.submit()
 	add_comment(pr, _("Raised automatically for the PPE shortfall on {0}").format(get_link_to_form("Material Request", issue_mr.name)))
@@ -609,9 +667,16 @@ def validate_issue_lines(doc):
 		)
 		if not row or row.parent != d.ppe_assignment:
 			frappe.throw(_("Row {0}: the PPE assignment line no longer exists.").format(d.idx))
-		parent = frappe.db.get_value("PPE Assignment", row.parent, ["docstatus", "employee", "status", "is_opening"], as_dict=True)
+		parent = frappe.db.get_value(
+			"PPE Assignment", row.parent, ["docstatus", "employee", "status", "is_opening", "on_hold", "manually_closed"], as_dict=True
+		)
 		if parent.docstatus != 1:
 			frappe.throw(_("Row {0}: PPE Assignment {1} is not submitted.").format(d.idx, row.parent))
+		if cint(parent.on_hold) or cint(parent.manually_closed):
+			frappe.throw(
+				_("Row {0}: PPE Assignment {1} is {2}; resume or re-open it before issuing.").format(d.idx, row.parent, _(parent.status)),
+				title=_("Assignment {0}").format(_(parent.status)),
+			)
 		if parent.is_opening == "Yes":
 			frappe.throw(
 				_("Row {0}: PPE Assignment {1} is an opening entry; its PPE was issued before this system and is not issued again.").format(
@@ -735,6 +800,26 @@ RETURN_ENTRY_TYPES = {"Return to Store": "PPE Return", "Send for Disposal": "PPE
 RETURN_OUTCOME_BY_TYPE = {v: k for k, v in RETURN_ENTRY_TYPES.items()}
 
 
+def return_unit_rate(h, method, warehouse, posting_date=None):
+	"""Value per unit of PPE received back into the store, by PPE Settings > PPE Return Rate."""
+	method = method or "Zero"
+	if method == "Remaining Value" and flt(h.issued_qty):
+		from upande_ppe.ppe_management.utils import remaining_value
+
+		return remaining_value(h.amount, h.issue_date, h.expiry_date, posting_date) / flt(h.issued_qty)
+	if method == "Original Issue Rate":
+		return flt(h.rate) or (flt(h.amount) / flt(h.issued_qty) if flt(h.issued_qty) else 0)
+	valuation = flt(frappe.db.get_value("Bin", {"item_code": h.item_code, "warehouse": warehouse}, "valuation_rate")) or flt(
+		frappe.get_cached_value("Item", h.item_code, "valuation_rate")
+	)
+	if method == "Current Valuation Rate":
+		return valuation
+	if method == "Last Purchase Rate":
+		# An item never bought (e.g. stock brought in by receipt) has no purchase price: use its valuation
+		return flt(frappe.get_cached_value("Item", h.item_code, "last_purchase_rate")) or valuation
+	return 0.0
+
+
 def return_line(company, outcome, r, return_rate="Zero", posting_date=None, defaults=None):
 	"""One Stock Entry line receiving an employee's PPE back, to the store or for disposal.
 	`r`: ppe_assignment_item, optional qty (default: all still with the employee), warehouse
@@ -745,10 +830,6 @@ def return_line(company, outcome, r, return_rate="Zero", posting_date=None, defa
 	check_returnable(h, qty)
 	rate = 0.0
 	if outcome == "Return to Store":
-		if return_rate == "Remaining Value" and flt(h.issued_qty):
-			from upande_ppe.ppe_management.utils import remaining_value
-
-			rate = remaining_value(h.amount, h.issue_date, h.expiry_date, posting_date) / flt(h.issued_qty)
 		# back to the store it was issued from, unless the person receiving chose another
 		target = (
 			r.get("warehouse")
@@ -762,6 +843,8 @@ def return_line(company, outcome, r, return_rate="Zero", posting_date=None, defa
 		target = r.get("warehouse") or defaults.get("disposal_warehouse")
 		if not target:
 			get_company_defaults(company, ["disposal_warehouse"])  # names the missing setting
+	if outcome == "Return to Store":
+		rate = return_unit_rate(h, return_rate, target, posting_date)
 	if frappe.get_cached_value("Warehouse", target, "company") != company:
 		frappe.throw(_("Warehouse {0} belongs to another company.").format(target))
 	return {

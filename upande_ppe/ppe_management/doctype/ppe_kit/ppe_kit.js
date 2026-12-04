@@ -10,6 +10,10 @@ frappe.ui.form.on("PPE Kit", {
 			filters: { include_templates: 1 },
 		}));
 		frm.set_query("department", () => ({ filters: { company: frm.doc.company } }));
+		frm.set_query("alternative_item", "items", () => ({
+			query: "upande_ppe.ppe_management.utils.ppe_item_query",
+			filters: { include_templates: 1 },
+		}));
 	},
 
 	refresh(frm) {

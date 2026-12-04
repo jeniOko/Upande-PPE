@@ -90,12 +90,12 @@ class PPEInspection(Document):
 		]
 		if missing:
 			frappe.throw(_("Fill in {0} before submitting.").format(", ".join(_(m) for m in missing)), title=_("Incomplete"))
-		rows = self.holdings if self.inspection_type == STANDARD else self.checkpoints
-		no_condition = [str(d.idx) for d in rows if not d.condition]
-		if no_condition:
+		# Only the checkpoints marked Mandatory must have a Condition; the rest are optional
+		no_condition = [str(d.idx) for d in self.checkpoints if cint(d.critical) and not d.condition]
+		if self.inspection_type != STANDARD and no_condition:
 			frappe.throw(
-				_("Record the Condition on rows {0} before submitting. Use Not Presented for an item the employee could not show{1}.").format(
-					", ".join(no_condition), "" if self.inspection_type == STANDARD else _(", Not Applicable for a checkpoint that does not apply")
+				_("Record the Condition on the mandatory checkpoints (rows {0}) before submitting. Use Not Applicable for one that does not apply.").format(
+					", ".join(no_condition)
 				),
 				title=_("Condition Missing"),
 			)

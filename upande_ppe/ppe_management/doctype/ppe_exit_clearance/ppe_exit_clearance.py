@@ -128,6 +128,8 @@ class PPEExitClearance(Document):
 			self.status = "Cancelled"
 		elif self.closed_on:
 			self.status = "Closed"
+		elif cint(self.on_hold):
+			self.status = "On Hold"
 		else:
 			open_rows = [d for d in self.items if not d.processed_on]
 			not_returned = [d for d in self.items if d.return_outcome == "Not Returned"]
@@ -208,6 +210,8 @@ class PPEExitClearance(Document):
 			frappe.throw(_("Submit the clearance first."))
 		if self.status == "Closed":
 			frappe.throw(_("This clearance is closed."))
+		if cint(self.on_hold):
+			frappe.throw(_("This clearance is on hold. Resume it first."))
 		stock_rows = []
 		for r in rows:
 			r = frappe._dict(r)
@@ -349,6 +353,7 @@ def close_clearance(name, reason):
 	doc = _load(name)
 	if doc.docstatus != 1 or doc.status in FINISHED:
 		frappe.throw(_("Only an open, submitted clearance can be closed."))
+	doc.on_hold, doc.hold_reason = 0, None  # closing ends a hold
 	if not (reason or "").strip():
 		frappe.throw(_("Give the reason for closing."))
 	rows = [{"name": d.name, "outcome": "Not Returned", "remarks": reason} for d in doc.items if not d.processed_on]
@@ -369,8 +374,43 @@ def close_clearance(name, reason):
 
 
 @frappe.whitelist()
+def update_clearance_status(name, action, reason=None):
+	"""Status > Hold / Resume / Re-open, as on a Purchase Order (Close: close_clearance)."""
+	doc = _load(name)
+	if doc.docstatus != 1:
+		frappe.throw(_("Submit the clearance first."))
+	reason = (reason or "").strip()
+	if action == "Hold":
+		if doc.status in FINISHED or cint(doc.on_hold):
+			frappe.throw(_("{0} is {1}.").format(name, _(doc.status)))
+		if not reason:
+			frappe.throw(_("Give the reason."))
+		doc.on_hold, doc.hold_reason = 1, reason
+	elif action == "Resume":
+		if not cint(doc.on_hold):
+			frappe.throw(_("{0} is not on hold.").format(name))
+		doc.on_hold, doc.hold_reason = 0, None
+	elif action == "Re-open":
+		if doc.status != "Closed":
+			frappe.throw(_("{0} is not closed.").format(name))
+		# Items it marked Not Returned stay so; they can still be brought back while their
+		# charge is undecided, or the clearance closed again
+		doc.closed_on = doc.closed_by = doc.close_reason = None
+	else:
+		frappe.throw(_("Unknown action {0}").format(action))
+	doc.save_and_follow_up()
+	if action == "Re-open":
+		doc.update_separation("Working", note=_("PPE clearance {0} was re-opened.").format(get_link_to_form(doc.doctype, name)), reopen=True)
+	log_event(_("Exit clearance {0}").format(_(action).lower()), "Holding", reference=doc, remarks=reason or None)
+	add_comment(doc, _("{0}: {1}").format(_(action), reason) if reason else _(action))
+	return doc.status
+
+
+@frappe.whitelist()
 def mark_open_not_returned(name):
 	doc = _load(name)
+	if cint(doc.on_hold):
+		frappe.throw(_("This clearance is on hold. Resume it first."))
 	if not doc.relieving_date:
 		frappe.throw(_("Set the Relieving Date first."))
 	waiting = cint(get_settings().exit_return_waiting_period)

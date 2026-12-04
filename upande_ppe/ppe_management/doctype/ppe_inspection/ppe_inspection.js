@@ -233,15 +233,14 @@ frappe.ui.form.on("PPE Inspection", {
 	// and rescheduled without it), so Frappe's own check scrolls to and highlights what is missing.
 	require_findings(frm) {
 		frm.toggle_reqd(["inspection_date", "inspector", "wearing_ppe_at_inspection"], true);
-		// Every row needs its condition (a lost item is Not Presented, a checkpoint that does not
-		// apply is Not Applicable); Frappe then points at the first row missing one
-		const table = frm.doc.inspection_type === "Standard Check" ? "holdings" : "checkpoints";
-		const child = frm.fields_dict[table].grid.doctype;
-		(frm.doc[table] || []).forEach((row) => {
+		// Only checkpoints marked Mandatory need a Condition; Frappe then points at the first one
+		// missing it. Other checkpoints and a Standard Check's items stay optional.
+		if (frm.doc.inspection_type === "Standard Check") return;
+		const child = frm.fields_dict.checkpoints.grid.doctype;
+		(frm.doc.checkpoints || []).forEach((row) => {
 			const df = frappe.meta.get_docfield(child, "condition", row.name);
-			if (df) df.reqd = 1;
+			if (df) df.reqd = cint(row.critical) ? 1 : 0;
 		});
-		frm.fields_dict[table].grid.update_docfield_property("condition", "reqd", 1);
 	},
 
 	ask_inspector_number(frm, done, cancel) {
