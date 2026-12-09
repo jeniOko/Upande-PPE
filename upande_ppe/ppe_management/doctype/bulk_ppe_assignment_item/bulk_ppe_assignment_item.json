@@ -22,6 +22,7 @@
   "replaces",
   "replaces_assignment",
   "mark_for_disposal",
+  "disposable",
   "created_assignment",
   "row_status",
   "error"
@@ -150,6 +151,13 @@
    "show_description_on_click": 1
   },
   {
+   "description": "Worn once and not returned",
+   "fieldname": "disposable",
+   "fieldtype": "Check",
+   "label": "Disposable",
+   "show_description_on_click": 1
+  },
+  {
    "allow_on_submit": 1,
    "columns": 1,
    "fieldname": "created_assignment",
@@ -182,7 +190,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-01 23:32:25.460929",
+ "modified": "2026-12-09 10:53:33.993417",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "Bulk PPE Assignment Item",

@@ -224,3 +224,20 @@ body.ppe-preview-open .side-panel { z-index: 1060; }
 
 /* ── guided panels (Cost Recovery…, Acknowledgement…) ──────────────────── */
 .ppe-guided-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+
+/* PPE Settings > Setup Guide: Frappe's tour pop-up with a light green accent */
+body.ppe-setup-guide #driver-popover-item {
+	border: 1px solid var(--green-200, #bbf7d0);
+	border-left: 4px solid var(--green-500, #22c55e);
+	box-shadow: 0 6px 24px rgba(34, 197, 94, 0.18);
+}
+
+body.ppe-setup-guide #driver-popover-item .driver-popover-title {
+	color: var(--green-700, #15803d);
+}
+
+body.ppe-setup-guide #driver-highlighted-element-stage {
+	outline: 2px solid var(--green-300, #86efac);
+	outline-offset: 2px;
+}

@@ -11,6 +11,7 @@
   "item_group",
   "template_item",
   "alternative_for",
+  "disposable",
   "uom",
   "warehouse",
   "requirement",
@@ -96,6 +97,14 @@
    "label": "Alternative For",
    "options": "Item",
    "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Worn once and not returned: issued as Consumed, never collected back, no inspections",
+   "fieldname": "disposable",
+   "fieldtype": "Check",
+   "label": "Disposable",
+   "read_only_depends_on": "eval:parent.docstatus > 0",
    "show_description_on_click": 1
   },
   {
@@ -189,7 +198,7 @@
    "in_list_view": 1,
    "label": "Holding Status",
    "no_copy": 1,
-   "options": "\nIn Use\nIn Cleaning\nIn Repair\nDue for Replacement\nExpired\nReplaced\nLost\nReturned\nReturned to Stock\nWritten Off\nDisposed",
+   "options": "\nIn Use\nIn Cleaning\nIn Repair\nDue for Replacement\nExpired\nReplaced\nLost\nReturned\nReturned to Stock\nWritten Off\nDisposed\nConsumed",
    "read_only": 1,
    "search_index": 1
   },
@@ -417,7 +426,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-04 13:58:32.412875",
+ "modified": "2026-12-09 10:52:45.702354",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Assignment Item",

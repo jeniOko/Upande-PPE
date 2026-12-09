@@ -135,13 +135,11 @@ Issuing does the following:
 
 #### Acknowledgement
 
-On the assignment, open **Actions > Acknowledgement**. You can:
-- print the acknowledgement form (QR-coded, on your Letter Head) and attach it once signed;
-- email the form instead of printing it;
-- capture an on-screen signature;
-- rely on a biometric punch.
+On the assignment, the **Acknowledgement** menu has:
+- **Print Form** and **Email Form**: the acknowledgement form, QR-coded and on your Letter Head;
+- **Record Response**: whether the employee **accepts the PPE** or **raises concerns** (with the concerns written down), signed either on the printed form (attach the scan) or on screen.
 
-If the employee refuses, record the refusal; they can then return the PPE.
+A biometric punch on the issue entry can acknowledge automatically. If the employee raised concerns, they can accept later through Record Response, or return the PPE.
 
 #### Returns
 

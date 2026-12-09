@@ -149,6 +149,23 @@ has_permission = {
 # The audit log stays when the documents it describes are deleted
 ignore_links_on_delete = ["PPE Audit Log"]
 
+# Deleting a PPE document first drops the references other documents keep to it (so documents
+# that point at each other can both be deleted once cancelled)
+for _ppe_doctype in (
+	"PPE Assignment",
+	"Bulk PPE Assignment",
+	"PPE Inspection",
+	"PPE Cleaning",
+	"PPE Repair",
+	"PPE Disposal",
+	"PPE Exit Clearance",
+):
+	_events = doc_events.setdefault(_ppe_doctype, {})
+	_events["on_trash"] = [
+		*([_events["on_trash"]] if isinstance(_events.get("on_trash"), str) else _events.get("on_trash", [])),
+		"upande_ppe.ppe_management.utils.release_links_on_delete",
+	]
+
 # Each transaction can have its own reference so the cancel link check ignores the log
 auto_cancel_exempted_doctypes = ["PPE Audit Log"]
 

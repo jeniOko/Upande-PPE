@@ -55,6 +55,7 @@ upande_ppe.HOLDING_COLORS = {
 	"Returned to Stock": "blue",
 	"Written Off": "gray",
 	Disposed: "darkgrey",
+	Consumed: "gray",
 };
 
 upande_ppe.pill = (label, color) =>

@@ -47,7 +47,8 @@ def execute(filters=None):
 			if kit_name not in kit_cache:
 				kit_cache[kit_name] = frappe.get_all(
 					"PPE Kit Item",
-					filters={"parent": kit_name, "parenttype": "PPE Kit", "requirement": "Mandatory"},
+					# Disposables are consumed on issue, never "held": not counted as missing
+					filters={"parent": kit_name, "parenttype": "PPE Kit", "requirement": "Mandatory", "disposable": 0},
 					fields=["item_code", "item_group"],
 				)
 			for line in kit_cache[kit_name]:

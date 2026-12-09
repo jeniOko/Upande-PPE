@@ -156,7 +156,6 @@
    "read_only": 1
   },
   {
-   "description": "Any mix. Blank columns match any.",
    "fieldname": "lines_section",
    "fieldtype": "Section Break",
    "label": "Who and What"
@@ -171,7 +170,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-19 10:23:22.993693",
+ "modified": "2026-12-09 16:44:01.024259",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Cleaning Roster",

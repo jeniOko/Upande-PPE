@@ -13,7 +13,8 @@ from frappe.utils import add_days, add_months, cint, date_diff, flt, getdate, no
 # Holdings the employee still has (or that are with the cleaner / repairer)
 ACTIVE_HOLDING_STATUSES = ("In Use", "In Cleaning", "In Repair", "Due for Replacement", "Expired")
 # Holdings whose story is over; the inspection schedule stops when a row reaches one
-CLOSED_HOLDING_STATUSES = ("Replaced", "Lost", "Returned", "Returned to Stock", "Written Off", "Disposed")
+# Consumed: a disposable item, worn once and never collected back
+CLOSED_HOLDING_STATUSES = ("Replaced", "Lost", "Returned", "Returned to Stock", "Written Off", "Disposed", "Consumed")
 
 PPE_STOCK_ENTRY_TYPES = {
 	"PPE Issue": "Material Issue",
@@ -111,6 +112,8 @@ def get_client_settings():
 		"warehouse_per_item_row": cint(settings.warehouse_per_item_row),
 		"repair_service_item": settings.repair_service_item,
 		"early_inspection_days": cint(settings.early_inspection_days),
+		"allow_visitor_covers": cint(settings.allow_visitor_covers),
+		"visitor_cover_approval": cint(settings.visitor_cover_approval),
 		"replacement_reasons": reasons,
 	}
 
@@ -732,3 +735,55 @@ def get_default_cost_center(company):
 	return get_company_defaults(company).get("default_cost_center") or frappe.get_cached_value(
 		"Company", company, "cost_center"
 	)
+
+
+# ── deleting PPE documents ───────────────────────────────────────────────────
+
+PPE_PARENT_DOCTYPES = (
+	"PPE Assignment",
+	"Bulk PPE Assignment",
+	"PPE Inspection",
+	"PPE Cleaning",
+	"PPE Repair",
+	"PPE Disposal",
+	"PPE Exit Clearance",
+)
+
+
+def release_links_on_delete(doc, method=None):
+	"""Before a PPE document is deleted, drop the references other documents keep to it, so two
+	cancelled PPE documents that point at each other can both be deleted. References from PPE
+	documents (history) and from cancelled or draft documents are cleared; a submitted ERPNext
+	document that still points here keeps the delete from going through. Runs before Frappe's
+	own link check (on_trash). Amendment links are left as Frappe keeps them."""
+	from frappe.model.dynamic_links import get_dynamic_link_map
+	from frappe.model.rename_doc import get_link_fields
+
+	def owner_of(dt, row):
+		return (row.get("parenttype") or dt), (row.get("parent") or row.name)
+
+	def clear(dt, row, fields):
+		parent_dt, parent_name = owner_of(dt, row)
+		if parent_dt == doc.doctype and parent_name == doc.name:
+			return  # this document's own rows
+		if parent_dt == "PPE Audit Log":
+			return  # the audit trail keeps its references (and never blocks a delete)
+		if parent_dt in PPE_PARENT_DOCTYPES or row.docstatus != 1:
+			frappe.db.set_value(dt, row.name, {f: None for f in fields}, update_modified=False)
+
+	for lf in get_link_fields(doc.doctype):
+		dt, field = lf["parent"], lf["fieldname"]
+		if lf.get("issingle") or field == "amended_from":
+			continue
+		meta = frappe.get_meta(dt)
+		fields = ["name", "docstatus"] + (["parent", "parenttype"] if meta.istable else [])
+		for row in frappe.get_all(dt, filters={field: doc.name}, fields=fields):
+			clear(dt, row, [field])
+
+	for df in get_dynamic_link_map().get(doc.doctype, []):
+		meta = frappe.get_meta(df.parent)
+		if meta.issingle:
+			continue
+		fields = ["name", "docstatus"] + (["parent", "parenttype"] if meta.istable else [])
+		for row in frappe.get_all(df.parent, filters={df.options: doc.doctype, df.fieldname: doc.name}, fields=fields):
+			clear(df.parent, row, [df.fieldname, df.options])

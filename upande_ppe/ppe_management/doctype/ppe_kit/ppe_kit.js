@@ -20,8 +20,12 @@ frappe.ui.form.on("PPE Kit", {
 		const filled = KIT_CRITERIA.filter((c) => frm.doc[c]);
 		if (!frm.is_new()) {
 			frm.dashboard.add_indicator(
-				filled.length ? __("Specific kit: {0} criteria", [filled.length]) : __("Company-wide base kit"),
-				filled.length ? "blue" : "gray"
+				frm.doc.disposable_kit
+					? __("Disposable kit: picked on the assignment (Get > Disposable Kit)")
+					: filled.length
+					? __("Specific kit: {0} criteria", [filled.length])
+					: __("Company-wide base kit"),
+				frm.doc.disposable_kit ? "orange" : filled.length ? "blue" : "gray"
 			);
 		}
 		frm.add_custom_button(__("Preview Matching Employees"), () => frm.events.preview(frm));

@@ -14,26 +14,26 @@
   "company_tab",
   "company_defaults",
   "issue_tab",
-  "approval_settings_section",
   "ppe_approver_mandatory",
   "allow_over_kit",
   "over_kit_allowance",
-  "cb_approval_settings",
   "early_replacement_warning",
+  "cb_approval_settings",
+  "material_request_action",
+  "purchase_request_action",
+  "warehouse_per_item_row",
+  "ppe_return_rate",
+  "automation_section",
+  "allow_opening_entries",
+  "auto_create_expiry_replacements",
+  "cb_automation",
+  "allow_visitor_covers",
+  "visitor_cover_approval",
   "notification_section",
   "ppe_approval_notification_template",
   "ppe_approver_change_notification_template",
   "cb_notification",
   "ppe_status_notification_template",
-  "store_section",
-  "material_request_action",
-  "warehouse_per_item_row",
-  "cb_store",
-  "purchase_request_action",
-  "automation_section",
-  "allow_opening_entries",
-  "cb_automation",
-  "auto_create_expiry_replacements",
   "reasons_section",
   "replacement_reasons",
   "acknowledgement_tab",
@@ -48,13 +48,10 @@
   "early_inspection_days",
   "schedule_horizon_months",
   "cleaning_repair_tab",
-  "modules_section",
   "enable_ppe_cleaning",
-  "cb_modules",
   "enable_ppe_repair",
-  "service_items_section",
+  "cb_modules",
   "repair_service_item",
-  "cb_service_items",
   "disposal_service_item",
   "charges_tab",
   "enable_ppe_charges",
@@ -65,12 +62,9 @@
   "max_deduction_installments",
   "exit_tab",
   "auto_create_exit_clearance",
-  "ppe_return_rate",
-  "cb_exit",
   "exit_return_waiting_period",
-  "boarding_section",
+  "cb_exit",
   "onboarding_activity",
-  "cb_boarding",
   "separation_activity"
  ],
  "fields": [
@@ -88,8 +82,7 @@
   },
   {
    "fieldname": "route_section",
-   "fieldtype": "Section Break",
-   "label": "PPE Route"
+   "fieldtype": "Section Break"
   },
   {
    "description": "Blocks Material Requests and Stock Entries that issue PPE items unless they come from a PPE document. Transfers between warehouses or branches, receipts and purchases are unaffected.",
@@ -127,11 +120,6 @@
    "label": "Issue & Replacement"
   },
   {
-   "fieldname": "approval_settings_section",
-   "fieldtype": "Section Break",
-   "label": "Approval"
-  },
-  {
    "description": "Set approvers on the Employee (PPE Approver) or on the Department (PPE Approver table).",
    "fieldname": "ppe_approver_mandatory",
    "fieldtype": "Check",
@@ -154,10 +142,6 @@
    "show_description_on_click": 1
   },
   {
-   "fieldname": "cb_approval_settings",
-   "fieldtype": "Column Break"
-  },
-  {
    "default": "50",
    "description": "Replacements made before this share of the item's life has passed are flagged for the approver",
    "fieldname": "early_replacement_warning",
@@ -166,9 +150,82 @@
    "show_description_on_click": 1
   },
   {
+   "fieldname": "cb_approval_settings",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Create and Submit",
+   "description": "Raised for the store when a PPE Assignment is approved. Create as Draft leaves it unsubmitted and notifies the PPE Approver to review and submit it.",
+   "fieldname": "material_request_action",
+   "fieldtype": "Select",
+   "label": "Material Request on Approval",
+   "options": "Create and Submit\nCreate as Draft\nDo Not Create"
+  },
+  {
+   "default": "Create and Submit",
+   "description": "Raised when the issue warehouse is short. Create as Draft leaves it unsubmitted and notifies the PPE Approver.",
+   "fieldname": "purchase_request_action",
+   "fieldtype": "Select",
+   "label": "Purchase Material Request on Shortage",
+   "options": "Create and Submit\nCreate as Draft\nDo Not Create"
+  },
+  {
+   "description": "On: each line of a PPE Assignment can come from its own warehouse. Off: every line uses the Issue Warehouse and the column is hidden.",
+   "fieldname": "warehouse_per_item_row",
+   "fieldtype": "Check",
+   "label": "Warehouse per Item Row"
+  },
+  {
+   "default": "Zero",
+   "description": "Value of PPE returned to the store, per unit. Zero: expensed on issue, back at no value. Remaining Value: the issue value left by remaining life. Original Issue Rate: as issued. Current Valuation Rate: the store's valuation rate for the item now. Last Purchase Rate: the item's last purchase price (its valuation rate if it was never bought).",
+   "fieldname": "ppe_return_rate",
+   "fieldtype": "Select",
+   "label": "PPE Return Rate",
+   "options": "Zero\nRemaining Value\nOriginal Issue Rate\nCurrent Valuation Rate\nLast Purchase Rate",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "automation_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "Lets PPE Managers record PPE issued before go-live on a PPE Assignment (Opening Entry). Switch off once the offline records are in.",
+   "fieldname": "allow_opening_entries",
+   "fieldtype": "Check",
+   "label": "Allow Opening Entries",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "The daily job drafts a Replacement assignment for each holding that expires",
+   "fieldname": "auto_create_expiry_replacements",
+   "fieldtype": "Check",
+   "label": "Auto-create Replacement Drafts on Expiry",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_automation",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "A Temporary Cover can be for a visitor, with a host employee responsible for them",
+   "fieldname": "allow_visitor_covers",
+   "fieldtype": "Check",
+   "label": "Allow PPE for Visitors",
+   "show_description_on_click": 1
+  },
+  {
+   "depends_on": "allow_visitor_covers",
+   "description": "On: a visitor's cover goes to the host's PPE Approver. Off: it is approved when submitted.",
+   "fieldname": "visitor_cover_approval",
+   "fieldtype": "Check",
+   "label": "Visitor PPE Needs Approval",
+   "show_description_on_click": 1
+  },
+  {
+   "collapsible": 1,
    "fieldname": "notification_section",
    "fieldtype": "Section Break",
-   "label": "Email Templates (Follow via Email)"
+   "label": "Email Templates"
   },
   {
    "description": "Emailed to the PPE Approver when a request reaches them (Follow via Email)",
@@ -199,63 +256,8 @@
    "show_description_on_click": 1
   },
   {
-   "fieldname": "store_section",
-   "fieldtype": "Section Break",
-   "label": "Store Requests"
-  },
-  {
-   "default": "Create and Submit",
-   "description": "Raised for the store when a PPE Assignment is approved. Create as Draft leaves it unsubmitted and notifies the PPE Approver to review and submit it.",
-   "fieldname": "material_request_action",
-   "fieldtype": "Select",
-   "label": "Material Request on Approval",
-   "options": "Create and Submit\nCreate as Draft\nDo Not Create"
-  },
-  {
-   "description": "On: each line of a PPE Assignment can come from its own warehouse. Off: every line uses the Issue Warehouse and the column is hidden.",
-   "fieldname": "warehouse_per_item_row",
-   "fieldtype": "Check",
-   "label": "Warehouse per Item Row"
-  },
-  {
-   "fieldname": "cb_store",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "Create and Submit",
-   "description": "Raised when the issue warehouse is short. Create as Draft leaves it unsubmitted and notifies the PPE Approver.",
-   "fieldname": "purchase_request_action",
-   "fieldtype": "Select",
-   "label": "Purchase Material Request on Shortage",
-   "options": "Create and Submit\nCreate as Draft\nDo Not Create"
-  },
-  {
-   "fieldname": "automation_section",
-   "fieldtype": "Section Break",
-   "label": "Opening Entries & Expiry"
-  },
-  {
-   "description": "Lets PPE Managers record PPE issued before go-live on a PPE Assignment (Opening Entry). Switch off once the offline records are in.",
-   "fieldname": "allow_opening_entries",
-   "fieldtype": "Check",
-   "label": "Allow Opening Entries",
-   "show_description_on_click": 1
-  },
-  {
-   "fieldname": "cb_automation",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "The daily job drafts a Replacement assignment for each holding that expires",
-   "fieldname": "auto_create_expiry_replacements",
-   "fieldtype": "Check",
-   "label": "Auto-create Replacement Drafts on Expiry",
-   "show_description_on_click": 1
-  },
-  {
    "fieldname": "reasons_section",
-   "fieldtype": "Section Break",
-   "label": "Replacement Reasons"
+   "fieldtype": "Section Break"
   },
   {
    "description": "A reason already used on a submitted document can be disabled but not renamed or removed, so reports by reason never shift.",
@@ -338,12 +340,7 @@
   {
    "fieldname": "cleaning_repair_tab",
    "fieldtype": "Tab Break",
-   "label": "Cleaning & Repair"
-  },
-  {
-   "fieldname": "modules_section",
-   "fieldtype": "Section Break",
-   "label": "Features"
+   "label": "Cleaning, Repair & Disposal"
   },
   {
    "description": "Shows PPE Cleaning and the roster; turns on the In Cleaning holding status",
@@ -353,10 +350,6 @@
    "show_description_on_click": 1
   },
   {
-   "fieldname": "cb_modules",
-   "fieldtype": "Column Break"
-  },
-  {
    "description": "Shows PPE Repair and the Send for Repair buttons; turns on the In Repair holding status",
    "fieldname": "enable_ppe_repair",
    "fieldtype": "Check",
@@ -364,10 +357,8 @@
    "show_description_on_click": 1
   },
   {
-   "description": "Non-stock items used when procurement buys a repair or disposal service",
-   "fieldname": "service_items_section",
-   "fieldtype": "Section Break",
-   "label": "Service Items"
+   "fieldname": "cb_modules",
+   "fieldtype": "Column Break"
   },
   {
    "depends_on": "enable_ppe_repair",
@@ -377,10 +368,6 @@
    "label": "Repair Service Item",
    "options": "Item",
    "show_description_on_click": 1
-  },
-  {
-   "fieldname": "cb_service_items",
-   "fieldtype": "Column Break"
   },
   {
    "description": "Non-stock item used on purchase requests for PPE disposal services",
@@ -449,19 +436,6 @@
    "show_description_on_click": 1
   },
   {
-   "default": "Zero",
-   "description": "Value of PPE returned to the store, per unit. Zero: expensed on issue, back at no value. Remaining Value: the issue value left by remaining life. Original Issue Rate: as issued. Current Valuation Rate: the store's valuation rate for the item now. Last Purchase Rate: the item's last purchase price (its valuation rate if it was never bought).",
-   "fieldname": "ppe_return_rate",
-   "fieldtype": "Select",
-   "label": "PPE Return Rate",
-   "options": "Zero\nRemaining Value\nOriginal Issue Rate\nCurrent Valuation Rate\nLast Purchase Rate",
-   "show_description_on_click": 1
-  },
-  {
-   "fieldname": "cb_exit",
-   "fieldtype": "Column Break"
-  },
-  {
    "default": "7",
    "description": "Before open rows can be set to Not Returned",
    "fieldname": "exit_return_waiting_period",
@@ -470,10 +444,8 @@
    "show_description_on_click": 1
   },
   {
-   "description": "The activity in your Employee Onboarding / Separation Template that this app keeps up to date. Its task moves to Working when the PPE work starts and to Completed when it is done.",
-   "fieldname": "boarding_section",
-   "fieldtype": "Section Break",
-   "label": "HR Activities"
+   "fieldname": "cb_exit",
+   "fieldtype": "Column Break"
   },
   {
    "description": "Activity name, or part of it, e.g. PPE Issue. Completed when the initial PPE is fully issued. Blank: onboarding is not updated.",
@@ -481,10 +453,6 @@
    "fieldtype": "Data",
    "label": "Onboarding Activity",
    "show_description_on_click": 1
-  },
-  {
-   "fieldname": "cb_boarding",
-   "fieldtype": "Column Break"
   },
   {
    "description": "Activity name, or part of it, e.g. PPE Clearance. Completed when the exit clearance is Cleared or Closed. Blank: separation is not updated.",
@@ -497,7 +465,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 14:09:18.152910",
+ "modified": "2026-12-09 17:21:04.843613",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Settings",

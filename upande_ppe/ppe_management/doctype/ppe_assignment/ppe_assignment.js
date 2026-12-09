@@ -28,6 +28,7 @@ frappe.ui.form.on("PPE Assignment", {
 		// before the grid draws, so its header and rows agree.
 		const wh = frappe.meta.get_docfield("PPE Assignment Item", "warehouse");
 		if (wh) wh.hidden = upande_ppe.settings().warehouse_per_item_row ? 0 : 1;
+		// Entitlement kits and disposable kits (a disposable kit fills disposable lines only)
 		frm.set_query("ppe_kit", () => ({ filters: { company: frm.doc.company, enabled: 1 } }));
 	},
 
@@ -42,6 +43,9 @@ frappe.ui.form.on("PPE Assignment", {
 
 	refresh(frm) {
 		frm.__saved_kit = frm.doc.ppe_kit;
+		// Visitors are offered only when PPE Settings allow them (a saved visitor cover keeps its value)
+		const visitors = upande_ppe.settings().allow_visitor_covers || frm.doc.cover_for === "Visitor";
+		frm.set_df_property("cover_for", "options", visitors ? ["Employee", "Visitor"] : ["Employee"]);
 		upande_ppe.setup_reason_field(frm, "replacement_reason", "items");
 		frm.events.render_approval_summary(frm);
 		frm.events.set_indicators(frm);
@@ -66,12 +70,30 @@ frappe.ui.form.on("PPE Assignment", {
 
 	// A visitor's cover: approver and cost center follow the host employee
 	cover_for(frm) {
+		frm.events.setup_approval(frm);
 		if (frm.doc.cover_for === "Visitor") {
-			frm.set_value("employee", "");
+			// Company is fetched from Employee; clearing the employee must not clear it
+			const company = frm.doc.company;
+			frm.set_value("employee", "").then(() => {
+				if (company && !frm.doc.company) frm.set_value("company", company);
+			});
 			if (frm.doc.host_employee) frm.events.host_employee(frm);
 		} else {
 			frm.set_value({ host_employee: "", visitor_name: "" });
 		}
+	},
+
+	// Customer / Supplier / Prospect: pick the record and its name fills in; Other: type the name
+	visitor_type(frm) {
+		frm.set_value({ visitor_party: "", visitor_name: "" });
+	},
+
+	visitor_party(frm) {
+		const field = { Customer: "customer_name", Supplier: "supplier_name", Prospect: "company_name" }[frm.doc.visitor_type];
+		if (!frm.doc.visitor_party || !field) return;
+		frappe.db
+			.get_value(frm.doc.visitor_type, frm.doc.visitor_party, field)
+			.then(({ message }) => frm.set_value("visitor_name", (message && message[field]) || frm.doc.visitor_party));
 	},
 
 	host_employee(frm) {
@@ -109,9 +131,32 @@ frappe.ui.form.on("PPE Assignment", {
 		frm.events.change_kit(frm, kit, () => frm.set_value("ppe_kit", previous || ""));
 	},
 
-	assignment_type(frm) {
+	approval_status(frm) {
+		frm.toolbar.set_primary_action(true); // Submit appears for the approver once decided
+	},
+
+	// Approved: if the store request could not be made, ask for what it needs straight away
+	on_submit(frm) {
+		if (frm.doc.approval_status !== "Approved") return;
+		frappe.xcall(`${ASSIGNMENT_METHOD}.get_request_followup`, { name: frm.doc.name }).then((r) => {
+			if (r?.request_fields?.length) frm.events.request_fields_dialog(frm, r.request_fields);
+			else if (r?.request_error) {
+				frappe.msgprint({
+					title: __("Approved, but the Material Request Was Not Created"),
+					message: __("{0}<br><br>Fix it, then use Create > Material Request.", [frappe.utils.escape_html(r.request_error)]),
+					indicator: "orange",
+				});
+			}
+		});
+	},
+
+		assignment_type(frm) {
 		// A replacement lists the items being replaced, not a kit
 		if (frm.doc.assignment_type === "Replacement" && frm.doc.ppe_kit) frm.set_value("ppe_kit", "");
+		// The type is chosen first now: an Initial Issue for an employee already picked gets the kit
+		if (frm.is_new() && frm.doc.employee && frm.doc.assignment_type === "Initial Issue" && !(frm.doc.items || []).some((d) => d.item_code)) {
+			frm.events.get_kit_items(frm);
+		}
 		if (frm.doc.employee && frm.doc.assignment_type === "Replacement" && !frm.doc.items?.length) {
 			frm.events.get_current_holdings(frm);
 		}
@@ -131,6 +176,34 @@ frappe.ui.form.on("PPE Assignment", {
 		const doc = frm.doc;
 		const is_approver = doc.ppe_approver === frappe.session.user;
 
+		// As on Leave Application: the PPE Approver Submits once Approval Status is decided, even
+		// before saving; everyone else only saves. Opening entries keep Frappe's own rule. Set on
+		// every refresh: the form object is reused across documents.
+		const frappe_can_submit = Object.getPrototypeOf(frm.toolbar).can_submit.bind(frm.toolbar);
+		// A visitor's cover needs no approval when PPE Settings say so: plain Submit, as an opening entry
+		const no_approval = () =>
+			frm.doc.is_opening === "Yes" ||
+			(frm.doc.assignment_type === "Temporary Cover" &&
+				frm.doc.cover_for === "Visitor" &&
+				!upande_ppe.settings().visitor_cover_approval);
+		frm.toolbar.can_submit = () =>
+			no_approval()
+				? frappe_can_submit()
+				: frm.doc.docstatus === 0 &&
+				  !frm.doc.__islocal &&
+				  frm.doc.ppe_approver === frappe.session.user &&
+				  ["Approved", "Rejected"].includes(frm.doc.approval_status);
+		frm.toolbar.set_primary_action(true);
+
+		if (no_approval() && doc.is_opening !== "Yes") {
+			frm.toggle_display(["approval_section", "ppe_approver", "approval_status", "approver_remarks"], false);
+			if (doc.docstatus === 0 && !frm.is_new()) {
+				frm.set_intro(__("Visitor PPE needs no approval (PPE Settings): Submit to issue it."), "blue");
+			}
+			return;
+		}
+		frm.toggle_display(["approval_section", "ppe_approver", "approval_status"], true);
+
 		if (doc.is_opening === "Yes") {
 			// Recorded, not requested: no approver; Submit records the holdings
 			frm.toggle_display(["approval_section", "ppe_approver", "approval_status", "approver_remarks"], false);
@@ -145,9 +218,10 @@ frappe.ui.form.on("PPE Assignment", {
 			return;
 		}
 
-		// Decisions go through Approve / Reject (which submit); no plain Submit button
-		frm.toolbar.can_submit = () => false;
-		frm.toolbar.set_primary_action(true); // true: only the primary button, keep the menu
+		// Only the PPE Approver can set the decision and the remarks
+		const can_decide = is_approver && doc.docstatus === 0 && !frm.is_new();
+		frm.set_df_property("approval_status", "read_only", can_decide ? 0 : 1);
+		frm.set_df_property("approver_remarks", "read_only", can_decide ? 0 : 1);
 
 		if (doc.docstatus === 1 && doc.approval_status === "Rejected") {
 			frm.set_intro(
@@ -176,42 +250,10 @@ frappe.ui.form.on("PPE Assignment", {
 			);
 			return;
 		}
-		frm.set_intro(__("You are the PPE Approver for this request."), "blue");
-		const decide = (decision, remarks) =>
-			frappe
-				.xcall(`${ASSIGNMENT_METHOD}.decide`, { name: doc.name, decision, remarks })
-				.then((r) =>
-					frm.reload_doc().then(() => {
-						// Approved, but the store request needs fields PPE cannot fill: ask for them now
-						if (r?.request_fields?.length) frm.events.request_fields_dialog(frm, r.request_fields);
-						else if (r?.request_error) {
-							frappe.msgprint({
-								title: __("Approved, but the Material Request Was Not Created"),
-								message: __("{0}<br><br>Fix it, then use Create > Material Request.", [frappe.utils.escape_html(r.request_error)]),
-								indicator: "orange",
-							});
-						}
-					})
-				);
-		frm.add_custom_button(__("Approve"), () => {
-			if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
-			frappe.confirm(__("Approve this PPE request? The Material Request goes to the store."), () =>
-				decide("Approved")
-			);
-		})
-			.removeClass("btn-default")
-			.addClass("btn-success");
-		frm.add_custom_button(__("Reject"), () => {
-			if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
-			frappe.prompt(
-				{ fieldtype: "Small Text", fieldname: "remarks", label: __("Reason for rejecting"), reqd: 1 },
-				(v) => decide("Rejected", v.remarks),
-				__("Reject PPE Request"),
-				__("Reject")
-			);
-		})
-			.removeClass("btn-default")
-			.addClass("btn-danger");
+		frm.set_intro(
+			__("You are the PPE Approver: set Approval Status to Approved, or Rejected with a Rejection Reason, then Submit."),
+			"blue"
+		);
 	},
 
 	// ── header indicators ──────────────────────────────────────────────────
@@ -333,6 +375,9 @@ frappe.ui.form.on("PPE Assignment", {
 					frm.add_custom_button(__("Kit Items"), () => frm.events.get_kit_items(frm), __("Get"));
 				}
 				frm.add_custom_button(__("Current Holdings to Replace"), () => frm.events.get_current_holdings(frm), __("Get"));
+				if (!replacement) {
+					frm.add_custom_button(__("Disposable Kit"), () => frm.events.add_disposable_kit(frm), __("Get"));
+				}
 				if (!frm.is_new() && doc.ppe_kit) {
 					frm.add_custom_button(__("Use Alternative"), () => frm.events.use_alternative(frm), __("Actions"));
 				}
@@ -429,7 +474,15 @@ frappe.ui.form.on("PPE Assignment", {
 			frm.events.add_cover_buttons(frm);
 		}
 
-		frm.add_custom_button(__("Acknowledgement"), () => frm.events.acknowledgement_panel(frm), __("Actions"));
+		// Acknowledgement: its own dropdown, like Create and View
+		if (doc.acknowledgement_status && doc.acknowledgement_status !== "Not Required") {
+			const ack = __("Acknowledgement");
+			if (["Pending", "Refused"].includes(doc.acknowledgement_status)) {
+				frm.add_custom_button(__("Record Response"), () => frm.events.acknowledge(frm), ack);
+			}
+			frm.add_custom_button(__("Print Form"), () => upande_ppe.open_print(frm, "PPE Issue Acknowledgement"), ack);
+			frm.add_custom_button(__("Email Form"), () => upande_ppe.email_form(frm, "PPE Issue Acknowledgement"), ack);
+		}
 
 		if ((doc.items || []).some((d) => ["In Use", "Due for Replacement", "Expired"].includes(d.holding_status))) {
 			frm.add_custom_button(__("Inspection"), () => frm.events.new_inspection(frm), __("Create"));
@@ -882,6 +935,7 @@ frappe.ui.form.on("PPE Assignment", {
 						entitled_qty: line.entitled_qty,
 						requirement: line.requirement,
 						lifespan_years: line.lifespan_years,
+						disposable: line.disposable || 0,
 					});
 					if (line.needs_size) missing.push(row.item_code);
 				});
@@ -933,6 +987,58 @@ frappe.ui.form.on("PPE Assignment", {
 		});
 		d.onhide = () => !d.__done && on_cancel && on_cancel();
 		d.show();
+	},
+
+	// One or more packs of a disposable kit, added as disposable lines (consumed on issue)
+	add_disposable_kit(frm) {
+		frappe
+			.xcall("upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit.get_disposable_kits", {
+				employee: frm.doc.employee,
+				company: frm.doc.company,
+			})
+			.then((kits) => {
+				if (!kits.length) {
+					frappe.msgprint(__("No disposable kit is set up for this employee. Create a PPE Kit with Disposable Kit ticked."), __("Disposable Kit"));
+					return;
+				}
+				frappe.prompt(
+					[
+						{
+							fieldtype: "Select",
+							fieldname: "kit",
+							label: __("Disposable Kit"),
+							reqd: 1,
+							options: kits.map((k) => ({ value: k.name, label: k.description ? `${k.name} · ${k.description}` : k.name })),
+							default: kits[0].name,
+						},
+						{ fieldtype: "Float", fieldname: "packs", label: __("Number of Packs"), default: 1, reqd: 1 },
+					],
+					(v) =>
+						frappe
+							.xcall("upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit.get_disposable_kit_lines", { kit: v.kit, packs: v.packs })
+							.then((lines) => {
+								upande_ppe.drop_blank_rows(frm, "items", "item_code");
+								const sizes = [];
+								lines.forEach((l) => {
+									frm.add_child("items", {
+										warehouse: frm.doc.issue_warehouse,
+										item_code: l.item_code,
+										template_item: l.template_item,
+										qty: l.qty,
+										lifespan_years: l.lifespan_years,
+										disposable: 1,
+									});
+									if (l.needs_size) sizes.push(l.item_code);
+								});
+								frm.refresh_field("items");
+								frm.dirty();
+								frappe.show_alert({ message: __("{0} disposable lines added from {1}", [lines.length, v.kit]), indicator: "green" });
+								if (sizes.length) frappe.msgprint(__("Pick the size on: {0}", [sizes.join(", ")]), __("Sizes Needed"));
+							}),
+					__("Add Disposable Kit"),
+					__("Add")
+				);
+			});
 	},
 
 	get_current_holdings(frm) {
@@ -1056,75 +1162,38 @@ frappe.ui.form.on("PPE Assignment", {
 	},
 
 	// The guided panel: what the acknowledgement is, where it stands and what can be done now
-	acknowledgement_panel(frm) {
-		const doc = frm.doc;
-		const esc = frappe.utils.escape_html;
-		const actions = [];
-		const add = (label, fn, primary) => actions.push({ label, fn, primary });
-		const form = (how) =>
-			how === "Email"
-				? upande_ppe.email_form(frm, "PPE Issue Acknowledgement")
-				: upande_ppe.open_print(frm, "PPE Issue Acknowledgement");
-		let explain;
-		if (doc.acknowledgement_status === "Acknowledged") {
-			explain = __("{0} acknowledged receipt on {1} ({2}).", [
-				esc(doc.employee_name),
-				frappe.datetime.str_to_user(doc.acknowledged_on),
-				__(doc.acknowledgement_method),
-			]);
-		} else if (doc.acknowledgement_status === "Refused") {
-			explain = __("{0} refused to acknowledge: {1}. If they agree later, record it; otherwise use Create > Return PPE.", [
-				esc(doc.employee_name),
-				esc(doc.refusal_reason || ""),
-			]);
-			add(__("Record Acknowledgement"), () => frm.events.acknowledge(frm), true);
-		} else if (doc.acknowledgement_status === "Not Required") {
-			explain = __("No acknowledgement is needed for this assignment.");
-		} else {
-			explain = __("The employee confirms they received the PPE and will wear it as trained. Have them sign the printed form (then attach the scan) or sign on screen.");
-			add(__("Record Acknowledgement"), () => frm.events.acknowledge(frm), true);
-			add(__("Employee Refused"), () =>
-				frappe.prompt(
-					{ fieldtype: "Small Text", fieldname: "reason", label: __("What did the employee say?"), reqd: 1 },
-					(v) =>
-						frappe
-							.xcall(`${ASSIGNMENT_METHOD}.record_refusal`, { name: doc.name, reason: v.reason })
-							.then(() => frm.reload_doc()),
-					__("Record Refusal"),
-					__("Save")
-				)
-			);
-		}
-		if (doc.acknowledgement_status !== "Not Required") {
-			add(__("Print Form"), () => form("Print"));
-			add(__("Email Form"), () => form("Email"));
-		}
-		const d = new frappe.ui.Dialog({ title: __("Acknowledgement · {0}", [__(doc.acknowledgement_status)]), fields: [{ fieldtype: "HTML", fieldname: "body" }] });
-		d.get_field("body").$wrapper.html(`<p>${explain}</p><div class="ppe-guided-actions">${actions
-			.map((a, i) => `<button class="btn btn-sm ${a.primary ? "btn-primary" : "btn-default"}" data-i="${i}">${a.label}</button>`)
-			.join("")}</div>`);
-		d.$wrapper.find(".ppe-guided-actions button").on("click", function () {
-			d.hide();
-			actions[cint($(this).attr("data-i"))].fn();
-		});
-		d.show();
-	},
-
+	// The employee's response: accepts the PPE, or raises concerns; signed either way
 	acknowledge(frm) {
 		const d = new frappe.ui.Dialog({
-			title: __("Record Acknowledgement"),
+			title: __("Record Employee Response"),
 			fields: [
 				{
 					fieldtype: "HTML",
 					options: `<div class="text-muted small mb-2">${__(
-						"Policy {0}. The employee confirms receipt of the items listed and agrees to wear them as trained (OSHA 2007 s.13).",
-						[frm.doc.policy || __("(none set)")]
+						"Policy {0}. The employee confirms receipt of the items listed and agrees to wear them as trained (OSHA 2007 s.13), or raises concerns.",
+						[frappe.utils.escape_html(frm.doc.policy || __("(none set)"))]
 					)}</div>`,
 				},
 				{
 					fieldtype: "Select",
+					fieldname: "response",
+					label: __("Response"),
+					options: ["Accepts the PPE", "Raises Concerns"],
+					default: "Accepts the PPE",
+					reqd: 1,
+				},
+				{
+					fieldtype: "Small Text",
+					fieldname: "concerns",
+					label: __("Concerns"),
+					depends_on: "eval:doc.response=='Raises Concerns'",
+					mandatory_depends_on: "eval:doc.response=='Raises Concerns'",
+				},
+				{ fieldtype: "Section Break" },
+				{
+					fieldtype: "Select",
 					fieldname: "method",
-					label: __("Method"),
+					label: __("Signed"),
 					options: ["Printed and Signed", "On-screen Signature"],
 					default: "Printed and Signed",
 					reqd: 1,
@@ -1147,9 +1216,13 @@ frappe.ui.form.on("PPE Assignment", {
 			primary_action_label: __("Record"),
 			primary_action(v) {
 				frappe
-					.xcall(`${ASSIGNMENT_METHOD}.record_acknowledgement`, Object.assign({ name: frm.doc.name }, v))
+					.xcall(`${ASSIGNMENT_METHOD}.record_response`, Object.assign({ name: frm.doc.name }, v))
 					.then(() => {
 						d.hide();
+						frappe.show_alert({
+							message: v.response === "Raises Concerns" ? __("Concerns recorded") : __("Acknowledgement recorded"),
+							indicator: v.response === "Raises Concerns" ? "orange" : "green",
+						});
 						frm.reload_doc();
 					});
 			},
@@ -1164,6 +1237,14 @@ frappe.ui.form.on("PPE Assignment", {
 });
 
 frappe.ui.form.on("PPE Assignment Item", {
+	// Return By is needed only while some line is not disposable
+	disposable(frm) {
+		frm.layout.refresh_dependency();
+	},
+	items_remove(frm) {
+		frm.layout.refresh_dependency();
+	},
+
 	items_add(frm, cdt, cdn) {
 		if (frm.doc.issue_warehouse) frappe.model.set_value(cdt, cdn, "warehouse", frm.doc.issue_warehouse);
 	},

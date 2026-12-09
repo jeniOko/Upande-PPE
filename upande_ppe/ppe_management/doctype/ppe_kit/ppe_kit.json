@@ -9,6 +9,7 @@
   "kit_name",
   "company",
   "enabled",
+  "disposable_kit",
   "cb1",
   "description",
   "criteria_section",
@@ -50,6 +51,14 @@
    "label": "Enabled"
   },
   {
+   "description": "Every item is disposable: worn once, not returned. A disposable kit is not matched to employees; it is picked on the assignment (Get > Disposable Kit), and the criteria below only limit who it is offered for. Any number may share criteria.",
+   "fieldname": "disposable_kit",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disposable Kit",
+   "show_description_on_click": 1
+  },
+  {
    "fieldname": "cb1",
    "fieldtype": "Column Break"
   },
@@ -59,18 +68,19 @@
    "label": "Description"
   },
   {
-   "description": "Blank criteria match any employee. The kit with the most matching criteria wins; a kit with only Company filled is the company-wide base and is added to it.",
    "fieldname": "criteria_section",
    "fieldtype": "Section Break",
    "label": "Who Is Entitled"
   },
   {
+   "description": "Blank criteria match any employee. The kit with the most matching criteria wins; a kit with only Company set is the company-wide base and is added to it.",
    "fieldname": "department",
    "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Department",
-   "options": "Department"
+   "options": "Department",
+   "show_description_on_click": 1
   },
   {
    "fieldname": "designation",
@@ -125,7 +135,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 14:19:33.769712",
+ "modified": "2026-12-09 16:44:01.007525",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Kit",

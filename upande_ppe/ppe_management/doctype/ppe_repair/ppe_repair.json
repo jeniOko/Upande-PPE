@@ -210,7 +210,6 @@
    "reqd": 1
   },
   {
-   "description": "Patches, thread, straps, buckles",
    "fieldname": "materials_section",
    "fieldtype": "Section Break",
    "label": "Materials Used"
@@ -538,7 +537,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-19 22:20:29.813375",
+ "modified": "2026-12-09 16:44:01.025858",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Repair",

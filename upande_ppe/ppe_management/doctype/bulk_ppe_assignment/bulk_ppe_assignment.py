@@ -392,6 +392,7 @@ def build_assignment(bulk, employee, rows):
 				"replaces": d.replaces,
 				"replaces_assignment": d.replaces_assignment,
 				"mark_for_disposal": d.mark_for_disposal,
+				"disposable": d.get("disposable") or 0,
 				"issue_date": d.issue_date if a.is_opening == "Yes" else None,
 				"rate": flt(d.rate) if a.is_opening == "Yes" else 0,
 			},

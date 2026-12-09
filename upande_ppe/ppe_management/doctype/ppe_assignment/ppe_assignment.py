@@ -20,6 +20,7 @@ from upande_ppe.ppe_management.inspection_plan import cancel_planned, plan_next
 from upande_ppe.ppe_management.charges import open_charge, refresh_charge
 from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_entitlements
 from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_kit_lines as get_merged_kit_lines
+from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import entitlement_kit, is_disposable_kit
 from upande_ppe.ppe_management.utils import (
 	clear_for_amendment,
 	ACTIVE_HOLDING_STATUSES,
@@ -69,13 +70,31 @@ class PPEAssignment(Document):
 
 	def set_visitor(self):
 		if not self.is_visitor:
-			for f in ("visitor_name", "visitor_organisation", "visitor_id_number", "visitor_phone", "host_employee", "host_employee_name"):
+			for f in ("visitor_type", "visitor_party", "visitor_name", "visitor_id_number", "visitor_phone", "host_employee", "host_employee_name"):
 				self.set(f, None)
 			if self.assignment_type != "Temporary Cover":
 				self.cover_for = "Employee"
 			return
+		settings = get_settings()
+		if not cint(settings.allow_visitor_covers):
+			frappe.throw(_("PPE for visitors is switched off in PPE Settings > Issue & Replacement."), title=_("Visitors Not Allowed"))
+		if not self.visitor_type:
+			frappe.throw(_("Choose the Visitor Type."))
+		if self.visitor_type in VISITOR_PARTY_NAME:
+			if not self.visitor_party:
+				frappe.throw(_("Choose the {0}.").format(_(self.visitor_type)))
+			# The name comes from the Customer, Supplier or Prospect picked
+			self.visitor_name = (
+				frappe.db.get_value(self.visitor_type, self.visitor_party, VISITOR_PARTY_NAME[self.visitor_type]) or self.visitor_party
+			)
+		else:
+			self.visitor_party = None
 		if not (self.visitor_name or "").strip():
 			frappe.throw(_("Enter the visitor's name."))
+		if not cint(settings.visitor_cover_approval) and (self.docstatus == 0 or getattr(self, "_action", None) == "submit"):
+			# PPE Settings: visitor PPE needs no approval; it is approved when submitted
+			self.approval_status = "Approved"
+			self.flags.preapproved = True
 		if not self.host_employee:
 			frappe.throw(_("Choose the Host Employee responsible for the visitor."))
 		self.employee = None
@@ -148,7 +167,7 @@ class PPEAssignment(Document):
 		if self.docstatus == 0 and self.ppe_approver:
 			share_with_approver(self)
 			before = self.get_doc_before_save()
-			if self.approval_status == "Open" and self.ppe_approver and not self.is_opening_entry:
+			if self.approval_status == "Open" and self.ppe_approver and not self.is_opening_entry and not self.flags.preapproved:
 				if not before or not before.ppe_approver:
 					notify_approver(self)
 				elif before.ppe_approver != self.ppe_approver:
@@ -164,6 +183,17 @@ class PPEAssignment(Document):
 			frappe.throw(
 				_("Only PPE Assignments that the PPE Approver has Approved or Rejected can be submitted."),
 				title=_("Approval Needed"),
+			)
+		# As on Leave Application: the approver submits their own decision
+		if (
+			not self.flags.preapproved
+			and not self.is_opening_entry
+			and frappe.session.user != self.ppe_approver
+			and "System Manager" not in frappe.get_roles()
+		):
+			frappe.throw(
+				_("Only the PPE Approver {0} can submit this request.").format(frappe.bold(self.ppe_approver_name or self.ppe_approver)),
+				frappe.PermissionError,
 			)
 		if self.approval_status == "Rejected":
 			return
@@ -197,7 +227,8 @@ class PPEAssignment(Document):
 			qty=self.total_qty,
 			remarks=", ".join(f"{d.item_name} × {flt(d.qty):g}" for d in self.items),
 		)
-		if self.assignment_type == "Temporary Cover":
+		if self.assignment_type == "Temporary Cover" and any(not cint(d.disposable) for d in self.items):
+			# Only a cover with something to bring back is "on cover"; disposables are consumed
 			self.db_set("cover_status", "On Cover", update_modified=False)
 		self.update_onboarding()
 		if not self.flags.skip_material_request:
@@ -303,7 +334,12 @@ class PPEAssignment(Document):
 		if self.docstatus == 2 or self.is_opening_entry:
 			return
 		# System-raised drafts (inspection, transfer, expiry) wait for a person to pick the approver
-		if not self.ppe_approver and cint(get_settings().ppe_approver_mandatory) and not self.flags.ignore_mandatory:
+		if (
+			not self.ppe_approver
+			and cint(get_settings().ppe_approver_mandatory)
+			and not self.flags.ignore_mandatory
+			and not self.flags.preapproved
+		):
 			frappe.throw(
 				_("Set a PPE Approver for {0}, on the Employee or on their Department.").format(
 					frappe.bold(self.employee_name or self.employee)
@@ -324,7 +360,7 @@ class PPEAssignment(Document):
 		if self.approval_status == "Approved" and self.employee and frappe.db.get_value("Employee", self.employee, "user_id") == frappe.session.user:
 			frappe.throw(_("You cannot approve your own PPE request."), title=_("Self-approval Not Allowed"))
 		if self.approval_status == "Rejected" and not (self.approver_remarks or "").strip():
-			frappe.throw(_("Give the reason for rejecting in Approver Remarks."))
+			frappe.throw(_("Enter the Rejection Reason."))
 
 	# ── defaults & validation ────────────────────────────────────────────────
 
@@ -534,9 +570,11 @@ class PPEAssignment(Document):
 	def validate_cover(self):
 		if self.assignment_type != "Temporary Cover":
 			return
-		if not self.cover_return_date:
+		if not any(not cint(d.disposable) for d in self.items):
+			self.cover_return_date = None  # all disposable: nothing comes back
+		elif not self.cover_return_date:
 			frappe.throw(_("Set the Return By date: a temporary cover is expected back."))
-		if getdate(self.cover_return_date) < getdate(self.posting_date):
+		if self.cover_return_date and getdate(self.cover_return_date) < getdate(self.posting_date):
 			frappe.throw(_("Return By cannot be before the Posting Date."))
 		if self.docstatus != 0:
 			return
@@ -562,9 +600,11 @@ class PPEAssignment(Document):
 			return
 		if self.is_opening_entry:
 			return  # records only what the employee actually holds, which may be part of the kit
+		if is_disposable_kit(self.ppe_kit):
+			return  # a disposable pack has nothing mandatory
 		mandatory = [
 			d["template_item"] if d.get("template_item") else d["item_code"]
-			for d in get_kit_lines(self.employee, self.company, self.ppe_kit)
+			for d in get_kit_lines(self.employee, self.company, entitlement_kit(self.ppe_kit))
 			if d["requirement"] == "Mandatory"
 		]
 		present = {self.kit_key(d.item_code, d.template_item) for d in self.items}
@@ -582,7 +622,7 @@ class PPEAssignment(Document):
 			from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_alternative_map
 
 			self._alternatives = (
-				get_alternative_map(frappe.get_cached_doc("Employee", self.employee), self.company, self.ppe_kit)
+				get_alternative_map(frappe.get_cached_doc("Employee", self.employee), self.company, entitlement_kit(self.ppe_kit))
 				if self.employee
 				else {}
 			)
@@ -595,7 +635,7 @@ class PPEAssignment(Document):
 			for d in self.items:
 				d.over_entitlement = d.early_replacement = 0
 			return
-		entitlements = get_entitlements(self.employee, self.company, self.ppe_kit)
+		entitlements = get_entitlements(self.employee, self.company, entitlement_kit(self.ppe_kit))
 		warning = flt(get_settings().early_replacement_warning)
 		replaced = {d.replaces for d in self.items if d.replaces}
 
@@ -625,6 +665,8 @@ class PPEAssignment(Document):
 			d.entitled_qty = entitlements.get(key, entitlements.get(d.item_code, 0))
 			d.held_qty = held.get(key, 0)
 			d.over_entitlement = 1 if d.held_qty + requested[key] > flt(d.entitled_qty) else 0
+			if cint(d.disposable):
+				d.over_entitlement = 0  # a consumable, used up on issue: not measured against the kit
 			if d.covers:
 				d.over_entitlement = 0  # stands in for an item still held, now in repair
 			d.early_replacement = 0
@@ -648,6 +690,8 @@ class PPEAssignment(Document):
 			return
 		requested, lines = {}, {}
 		for d in self.items:
+			if cint(d.disposable):
+				continue  # consumables are not held, so not measured against the kit
 			key = self.kit_key(d.item_code, d.template_item)
 			requested[key] = requested.get(key, 0) + flt(d.qty)
 			lines.setdefault(key, d)
@@ -679,7 +723,7 @@ class PPEAssignment(Document):
 		self.total_issued_value = sum(flt(d.amount) for d in self.items)
 		issued = sum(min(flt(d.issued_qty), flt(d.qty)) for d in self.items)
 		self.per_issued = flt(issued / self.total_qty * 100, 2) if self.total_qty else 0
-		handed_out = sum(flt(d.issued_qty) for d in self.items)
+		handed_out = sum(flt(d.issued_qty) for d in self.items if not cint(d.disposable))  # disposables never come back
 		self.per_returned = flt(sum(flt(d.returned_qty) for d in self.items) / handed_out * 100, 2) if handed_out else 0
 
 	def db_set_totals(self):
@@ -755,6 +799,15 @@ class PPEAssignment(Document):
 
 	# ── stock ────────────────────────────────────────────────────────────────
 
+	def remember_request_followup(self):
+		"""The approver's Submit cannot return anything to the form: keep what the Material Request
+		still needs for a few minutes, for the form to ask right after the submit."""
+		frappe.cache.set_value(
+			f"ppe_request_followup:{self.name}",
+			{"request_fields": self.flags.request_fields, "request_error": self.flags.request_error},
+			expires_in_sec=600,
+		)
+
 	def make_material_request(self, values=None, action=None):
 		"""On approval (or Create > Material Request). Never undoes the approval: when the request
 		needs fields PPE cannot fill, they are kept on flags.request_fields for the user to give;
@@ -767,6 +820,7 @@ class PPEAssignment(Document):
 		except RequestFieldsNeeded as e:
 			frappe.db.rollback(save_point="ppe_assignment_request")
 			self.flags.request_fields = e.fields
+			self.remember_request_followup()
 			if values is None:
 				add_comment(
 					self,
@@ -782,6 +836,7 @@ class PPEAssignment(Document):
 			frappe.clear_messages()
 			frappe.log_error(title=_("PPE Assignment {0}: Material Request failed").format(self.name))
 			self.flags.request_error = frappe.utils.strip_html(str(e)) or repr(e)
+			self.remember_request_followup()
 			add_comment(self, _("The Material Request could not be created: {0}").format(self.flags.request_error))
 			return None
 		self.db_set({"material_request": mr, "purchase_material_request": purchase_mr})
@@ -800,7 +855,9 @@ def unsized_rows(doc):
 	]
 
 
-CLOSED = ("Replaced", "Lost", "Returned", "Returned to Stock", "Written Off", "Disposed")
+CLOSED = ("Replaced", "Lost", "Returned", "Returned to Stock", "Written Off", "Disposed", "Consumed")
+# Visitor Type -> the field holding that record's name
+VISITOR_PARTY_NAME = {"Customer": "customer_name", "Supplier": "supplier_name", "Prospect": "company_name"}
 
 
 def get_kit_lines(employee, company, kit=None):
@@ -837,6 +894,7 @@ def change_kit(name, kit, reason):
 				"entitled_qty": line["entitled_qty"],
 				"requirement": line["requirement"],
 				"lifespan_years": line["lifespan_years"],
+				"disposable": line.get("disposable", 0),
 			},
 		)
 	doc.save()
@@ -936,6 +994,13 @@ def sync_issue(se, cancelled=False):
 			row.update(values)
 
 		for row in newly:
+			if cint(row.disposable):
+				# Worn once and never collected back: nothing to return, inspect or clear on exit
+				set_holding_status(
+					row.name, "Consumed", reference=se, event=_("Issued (disposable)"), remarks=_("Issued from {0}").format(se.name)
+				)
+				handle_replaced_holding(doc, row, se)
+				continue
 			set_holding_status(row.name, "In Use", reference=se, event=_("Issued"), remarks=_("Issued from {0}").format(se.name))
 			handle_replaced_holding(doc, row, se)
 			# A temporary cover is not inspected on a plan unless the employee keeps it
@@ -1143,11 +1208,42 @@ def record_acknowledgement(name, method, signed_copy=None, signature=None):
 
 
 @frappe.whitelist()
+def record_response(name, response, method, signed_copy=None, signature=None, concerns=None):
+	"""Acknowledgement > Record Response: the employee accepts the PPE, or raises concerns (a
+	refusal). Either way the signed form or on-screen signature is the evidence."""
+	if response == "Accepts the PPE":
+		return record_acknowledgement(name, method, signed_copy=signed_copy, signature=signature)
+	if response != "Raises Concerns":
+		frappe.throw(_("Choose the employee's response."))
+	doc = frappe.get_doc("PPE Assignment", name)
+	doc.check_permission("write")
+	if doc.docstatus != 1:
+		frappe.throw(_("Submit the assignment before recording the employee's response."))
+	if doc.acknowledgement_status == "Acknowledged":
+		frappe.throw(_("Already acknowledged on {0}.").format(frappe.format(doc.acknowledged_on, "Datetime")))
+	if method == "Printed and Signed" and not signed_copy:
+		frappe.throw(_("Attach the form the employee signed with their concerns."))
+	if method == "On-screen Signature" and not signature:
+		frappe.throw(_("The employee must sign on screen."))
+	values = {"acknowledgement_method": method}
+	if signed_copy:
+		values["signed_copy"] = signed_copy
+	if signature:
+		values["signature"] = signature
+	doc.db_set(values)
+	record_refusal(name, concerns)
+	from upande_ppe.ppe_management.utils import attach_evidence
+
+	attach_evidence(doc, signed_copy, "signed_copy")
+	return frappe.get_doc("PPE Assignment", name)
+
+
+@frappe.whitelist()
 def record_refusal(name, reason):
 	doc = frappe.get_doc("PPE Assignment", name)
 	doc.check_permission("write")
 	if not (reason or "").strip():
-		frappe.throw(_("Record why the employee refused to acknowledge."))
+		frappe.throw(_("Write down the employee's concerns."))
 	doc.db_set({"acknowledgement_status": "Refused", "refusal_reason": reason.strip()})
 	log_event(_("Acknowledgement refused"), "Acknowledgement", reference=doc, remarks=reason)
 	add_comment(doc, _("Employee refused to acknowledge: {0}").format(reason))
@@ -1589,23 +1685,13 @@ def make_ppe_issue_from_assignment(name):
 
 
 @frappe.whitelist()
-def decide(name, decision, remarks=None):
-	"""Approve or Reject button for the PPE Approver: records the decision and submits."""
-	if decision not in DECISIONS:
-		frappe.throw(_("Decision must be Approved or Rejected."))
-	doc = frappe.get_doc("PPE Assignment", name)
-	doc.check_permission("submit")
-	if doc.docstatus != 0:
-		frappe.throw(_("This request has already been decided."))
-	doc.approval_status = decision
-	doc.approver_remarks = remarks or doc.approver_remarks
-	doc.submit()
-	# The approval stands even if the store request could not be made; say why
-	return {
-		"name": doc.name,
-		"request_fields": doc.flags.request_fields,
-		"request_error": doc.flags.request_error,
-	}
+def get_request_followup(name):
+	"""Right after approval: what the Material Request still needs (fields, or the error)."""
+	frappe.has_permission("PPE Assignment", "read", doc=name, throw=True)
+	key = f"ppe_request_followup:{name}"
+	data = frappe.cache.get_value(key)
+	frappe.cache.delete_value(key)
+	return data or {}
 
 
 @frappe.whitelist()

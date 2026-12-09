@@ -30,6 +30,9 @@ class PPEKit(Document):
 			if flt(d.qty) <= 0:
 				frappe.throw(_("Row {0}: Qty must be more than zero.").format(d.idx))
 		self.specificity = sum(1 for c in KIT_CRITERIA if self.get(c))
+		if self.disposable_kit:
+			for d in self.items:
+				d.disposable = 1  # a disposable kit: every item is worn once, not returned
 		self.validate_alternatives()
 		self.validate_duplicate_criteria()
 
@@ -47,10 +50,11 @@ class PPEKit(Document):
 				)
 
 	def validate_duplicate_criteria(self):
-		"""Two enabled kits with identical criteria would make matching arbitrary."""
-		if not self.enabled:
+		"""Two enabled kits with identical criteria would make matching arbitrary. Disposable kits are
+		picked by the user, never matched, so any number may share criteria."""
+		if not self.enabled or self.disposable_kit:
 			return
-		filters = {"company": self.company, "enabled": 1, "name": ["!=", self.name]}
+		filters = {"company": self.company, "enabled": 1, "disposable_kit": 0, "name": ["!=", self.name]}
 		for c in KIT_CRITERIA:
 			filters[c] = self.get(c) or ["is", "not set"]
 		clash = frappe.db.get_value("PPE Kit", filters)
@@ -67,7 +71,8 @@ def get_matching_kits(employee_doc, company):
 	"""(specific kit, company-wide base kit) for an employee; either may be None."""
 	kits = frappe.get_all(
 		"PPE Kit",
-		filters={"company": company, "enabled": 1},
+		# Disposable kits are chosen on the assignment, not matched to the employee
+		filters={"company": company, "enabled": 1, "disposable_kit": 0},
 		fields=["name", *KIT_CRITERIA],
 	)
 	base, specific = None, []
@@ -86,7 +91,10 @@ def get_matching_kits(employee_doc, company):
 
 def get_kit_lines(employee_doc, company, kit=None):
 	"""Merged kit lines for an employee, plus the kits used. No permission check.
-	`kit` overrides the matched kit (chosen on the assignment); the company-wide base still applies."""
+	`kit` overrides the matched kit (chosen on the assignment); the company-wide base still applies.
+	A disposable kit stands alone: only its own items, all disposable."""
+	if kit and is_disposable_kit(kit):
+		return kit, None, disposable_lines(kit)
 	matched, base = get_matching_kits(employee_doc, company)
 	kit = kit or matched
 	if kit == base:
@@ -95,7 +103,8 @@ def get_kit_lines(employee_doc, company, kit=None):
 	for kit_name in (base, kit):  # specific kit last, so it overrides the base
 		if not kit_name:
 			continue
-		for d in frappe.get_cached_doc("PPE Kit", kit_name).items:
+		kit_doc = frappe.get_cached_doc("PPE Kit", kit_name)
+		for d in kit_doc.items:
 			is_template = bool(frappe.get_cached_value("Item", d.item_code, "has_variants"))
 			lines[d.item_code] = {
 				"item_code": d.item_code,
@@ -106,6 +115,7 @@ def get_kit_lines(employee_doc, company, kit=None):
 				"entitled_qty": flt(d.qty),
 				"requirement": d.requirement,
 				"lifespan_years": flt(d.lifespan_years),
+				"disposable": 1 if (d.get("disposable") or kit_doc.get("disposable_kit")) else 0,
 				"kit": kit_name,
 			}
 	return kit, base, list(lines.values())
@@ -150,6 +160,65 @@ def get_kit_alternatives(employee, company, kit=None, kit_item=None):
 			}
 		)
 	return rows
+
+
+def is_disposable_kit(kit):
+	return bool(kit and frappe.get_cached_value("PPE Kit", kit, "disposable_kit"))
+
+
+def entitlement_kit(kit):
+	"""The kit to measure entitlement against: a chosen disposable kit does not change it."""
+	return None if is_disposable_kit(kit) else kit
+
+
+def disposable_lines(kit, packs=1):
+	doc = frappe.get_cached_doc("PPE Kit", kit)
+	out = []
+	for d in doc.items:
+		sized = bool(frappe.get_cached_value("Item", d.item_code, "has_variants"))
+		out.append(
+			{
+				"item_code": d.item_code,
+				"template_item": d.item_code if sized else None,
+				"needs_size": sized,
+				"qty": flt(d.qty) * packs,
+				"entitled_qty": flt(d.qty) * packs,
+				"requirement": "Optional",
+				"lifespan_years": flt(d.lifespan_years),
+				"disposable": 1,
+				"kit": kit,
+			}
+		)
+	return out
+
+
+@frappe.whitelist()
+def get_disposable_kits(employee, company):
+	"""Disposable kits the employee may be given: enabled, of the company, and with every
+	criterion they set matching the employee (no criteria: anyone)."""
+	frappe.has_permission("PPE Assignment", "read", throw=True)
+	emp = frappe.get_cached_doc("Employee", employee) if employee else None
+	out = []
+	for k in frappe.get_all(
+		"PPE Kit",
+		filters={"company": company, "enabled": 1, "disposable_kit": 1},
+		fields=["name", "description", *KIT_CRITERIA],
+		order_by="name",
+	):
+		if emp and any(k.get(c) and k.get(c) != emp.get(c) for c in KIT_CRITERIA):
+			continue
+		out.append({"name": k.name, "description": k.description})
+	return out
+
+
+@frappe.whitelist()
+def get_disposable_kit_lines(kit, packs=1):
+	"""The items of a disposable kit, quantities times the number of packs."""
+	frappe.has_permission("PPE Assignment", "read", throw=True)
+	doc = frappe.get_cached_doc("PPE Kit", kit)
+	if not doc.disposable_kit:
+		frappe.throw(_("{0} is not a disposable kit.").format(kit))
+	return disposable_lines(kit, max(flt(packs), 1))
 
 
 def get_entitlements(employee, company, kit=None):

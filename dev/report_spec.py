@@ -85,7 +85,7 @@ REPORTS = [
 			fieldtype: "MultiSelectList",
 			get_data: () =>
 				["In Use", "In Cleaning", "In Repair", "Due for Replacement", "Expired", "Replaced", "Lost",
-					"Returned", "Returned to Stock", "Written Off", "Disposed"].map((s) => ({ value: s, description: "" })),
+					"Returned", "Returned to Stock", "Written Off", "Disposed", "Consumed"].map((s) => ({ value: s, description: "" })),
 			default: ["In Use", "In Cleaning", "In Repair", "Due for Replacement", "Expired"],
 		},""",
 	),

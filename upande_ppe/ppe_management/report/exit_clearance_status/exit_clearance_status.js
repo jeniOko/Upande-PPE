@@ -44,7 +44,7 @@ frappe.query_reports["Exit Clearance Status"] = {
 			fieldname: "status",
 			label: __("Status"),
 			fieldtype: "Select",
-			options: ["", "Pending Return", "Partly Returned", "Pending Recovery", "Cleared", "Closed", "Cancelled"],
+			options: ["", "Pending Return", "Partly Returned", "Cleared", "Cancelled"],
 		},
 	],
 	formatter(value, row, column, data, default_formatter) {

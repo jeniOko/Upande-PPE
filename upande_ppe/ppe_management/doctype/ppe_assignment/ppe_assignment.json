@@ -7,18 +7,19 @@
  "engine": "InnoDB",
  "field_order": [
   "naming_series",
-  "employee",
-  "employee_name",
   "assignment_type",
   "cover_for",
+  "employee",
+  "employee_name",
   "ppe_kit",
   "cb_header",
   "posting_date",
   "cover_return_date",
   "company",
   "visitor_section",
+  "visitor_type",
+  "visitor_party",
   "visitor_name",
-  "visitor_organisation",
   "cb_visitor",
   "visitor_id_number",
   "visitor_phone",
@@ -129,6 +130,25 @@
    "set_only_once": 1
   },
   {
+   "description": "Temporary Cover: PPE lent for a while, to an employee (e.g. while their own item is in repair) or to a visitor. It is expected back by the Return By date.",
+   "fieldname": "assignment_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Assignment Type",
+   "options": "\nInitial Issue\nReplacement\nAdditional Issue\nTemporary Cover",
+   "reqd": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "default": "Employee",
+   "depends_on": "eval:doc.assignment_type=='Temporary Cover'",
+   "fieldname": "cover_for",
+   "fieldtype": "Select",
+   "label": "Cover For",
+   "options": "Employee\nVisitor"
+  },
+  {
    "depends_on": "eval:!(doc.assignment_type=='Temporary Cover' && doc.cover_for=='Visitor')",
    "fieldname": "employee",
    "fieldtype": "Link",
@@ -141,31 +161,11 @@
   {
    "fetch_from": "employee.employee_name",
    "fieldname": "employee_name",
-   "fieldtype": "Name",
+   "fieldtype": "Data",
    "in_global_search": 1,
    "in_list_view": 1,
    "label": "Employee Name",
    "read_only": 1
-  },
-  {
-   "default": "Initial Issue",
-   "description": "Temporary Cover: PPE lent for a while, to an employee (e.g. while their own item is in repair) or to a visitor. It is expected back by the Return By date.",
-   "fieldname": "assignment_type",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Assignment Type",
-   "options": "Initial Issue\nReplacement\nAdditional Issue\nTemporary Cover",
-   "reqd": 1,
-   "show_description_on_click": 1
-  },
-  {
-   "default": "Employee",
-   "depends_on": "eval:doc.assignment_type=='Temporary Cover'",
-   "fieldname": "cover_for",
-   "fieldtype": "Select",
-   "label": "Cover For",
-   "options": "Employee\nVisitor"
   },
   {
    "depends_on": "eval:doc.assignment_type!='Replacement' || doc.ppe_kit",
@@ -191,12 +191,12 @@
   },
   {
    "allow_on_submit": 1,
-   "depends_on": "eval:doc.assignment_type=='Temporary Cover'",
-   "description": "When the cover is expected back",
+   "depends_on": "eval:doc.assignment_type=='Temporary Cover' && !((doc.items || []).filter((d) => d.item_code).length && (doc.items || []).filter((d) => d.item_code).every((d) => d.disposable))",
+   "description": "When the cover is expected back. Not needed when every item is disposable (nothing comes back).",
    "fieldname": "cover_return_date",
    "fieldtype": "Date",
    "label": "Return By",
-   "mandatory_depends_on": "eval:doc.assignment_type=='Temporary Cover'",
+   "mandatory_depends_on": "eval:doc.assignment_type=='Temporary Cover' && !((doc.items || []).filter((d) => d.item_code).length && (doc.items || []).filter((d) => d.item_code).every((d) => d.disposable))",
    "show_description_on_click": 1
   },
   {
@@ -216,16 +216,28 @@
    "label": "Visitor"
   },
   {
+   "fieldname": "visitor_type",
+   "fieldtype": "Select",
+   "label": "Visitor Type",
+   "mandatory_depends_on": "eval:doc.assignment_type=='Temporary Cover' && doc.cover_for=='Visitor'",
+   "options": "\nCustomer\nSupplier\nProspect\nOther"
+  },
+  {
+   "depends_on": "eval:in_list(['Customer','Supplier','Prospect'], doc.visitor_type)",
+   "fieldname": "visitor_party",
+   "fieldtype": "Dynamic Link",
+   "label": "Visitor",
+   "mandatory_depends_on": "eval:in_list(['Customer','Supplier','Prospect'], doc.visitor_type)",
+   "options": "visitor_type"
+  },
+  {
+   "depends_on": "eval:doc.visitor_type",
    "fieldname": "visitor_name",
    "fieldtype": "Data",
    "in_global_search": 1,
    "label": "Visitor Name",
-   "mandatory_depends_on": "eval:doc.assignment_type=='Temporary Cover' && doc.cover_for=='Visitor'"
-  },
-  {
-   "fieldname": "visitor_organisation",
-   "fieldtype": "Data",
-   "label": "Organisation"
+   "mandatory_depends_on": "eval:doc.visitor_type=='Other'",
+   "read_only_depends_on": "eval:in_list(['Customer','Supplier','Prospect'], doc.visitor_type)"
   },
   {
    "fieldname": "cb_visitor",
@@ -254,24 +266,25 @@
   {
    "fetch_from": "host_employee.employee_name",
    "fieldname": "host_employee_name",
-   "fieldtype": "Host Name",
-   "label": "Host Employee Name",
+   "fieldtype": "Data",
+   "label": "Host Name",
    "read_only": 1
   },
   {
-   "description": "The PPE Approver comes from the Employee, else from the PPE Approver table on their Department. Only they can approve or reject, and only an approved or rejected request can be submitted.",
    "fieldname": "approval_section",
    "fieldtype": "Section Break",
    "label": "Approval"
   },
   {
+   "description": "From the Employee, else the first PPE Approver on their Department. Only they can approve or reject, then Submit.",
    "fieldname": "ppe_approver",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
    "in_standard_filter": 1,
    "label": "PPE Approver",
    "options": "User",
-   "search_index": 1
+   "search_index": 1,
+   "show_description_on_click": 1
   },
   {
    "fieldname": "ppe_approver_name",
@@ -285,23 +298,22 @@
   },
   {
    "default": "Open",
-   "description": "Set by the PPE Approver's Approve / Reject buttons",
+   "description": "As on Leave Application: only the PPE Approver can set it to Approved or Rejected, then Submit",
    "fieldname": "approval_status",
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "Approval Status",
    "no_copy": 1,
    "options": "Open\nApproved\nRejected",
-   "read_only": 1,
    "show_description_on_click": 1
   },
   {
-   "description": "The approver's reason; required when rejecting",
+   "depends_on": "eval:doc.approval_status=='Rejected'",
    "fieldname": "approver_remarks",
    "fieldtype": "Small Text",
-   "label": "Approver Remarks",
-   "no_copy": 1,
-   "read_only": 1
+   "label": "Rejection Reason",
+   "mandatory_depends_on": "eval:doc.approval_status=='Rejected'",
+   "no_copy": 1
   },
   {
    "allow_on_submit": 1,
@@ -443,17 +455,18 @@
    "read_only": 1
   },
   {
-   "description": "The policy the employee acknowledges. Defaults from PPE Settings; pick another Terms and Conditions template until the employee has acknowledged.",
    "fieldname": "policy_section",
    "fieldtype": "Section Break",
    "label": "Policy"
   },
   {
    "allow_on_submit": 1,
+   "description": "The policy the employee acknowledges. Defaults from PPE Settings; another Terms and Conditions can be picked until the employee has acknowledged.",
    "fieldname": "policy",
    "fieldtype": "Link",
    "label": "Policy",
-   "options": "Terms and Conditions"
+   "options": "Terms and Conditions",
+   "show_description_on_click": 1
   },
   {
    "allow_on_submit": 1,
@@ -959,7 +972,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-04 14:42:23.613301",
+ "modified": "2026-12-09 17:26:18.731660",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Assignment",
