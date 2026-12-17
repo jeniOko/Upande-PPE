@@ -1,0 +1,439 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "naming_series:",
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "company",
+  "plan_by",
+  "warehouse",
+  "receiving_warehouse",
+  "hiring_warehouse",
+  "cb1",
+  "posting_date",
+  "plan_date",
+  "schedule_date",
+  "status",
+  "include_section",
+  "include_expiring",
+  "include_inspections",
+  "default_unfit_rate",
+  "include_open_requests",
+  "cb_include",
+  "include_hiring",
+  "include_disposables",
+  "usage_months",
+  "safety_margin",
+  "items_section",
+  "items",
+  "totals_section",
+  "total_demand",
+  "cb_totals",
+  "total_shortfall",
+  "cb_totals_2",
+  "total_purchase_qty",
+  "material_request",
+  "per_ordered",
+  "per_received",
+  "sources_section",
+  "sources",
+  "notes_section",
+  "remarks",
+  "amended_from",
+  "activity_tab",
+  "activity_html",
+  "connections_tab"
+ ],
+ "fields": [
+  {
+   "default": "PPE-PLN-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "PPE-PLN-.YYYY.-",
+   "print_hide": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "Store",
+   "description": "Store: each store's needs against its own stock. Company: needs and stock added up across the company's stores, bought into one receiving store.",
+   "fieldname": "plan_by",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Plan By",
+   "options": "Store\nCompany",
+   "reqd": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "depends_on": "eval:doc.plan_by=='Store'",
+   "description": "Plan one store only. Blank: every store, each planned on its own.",
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Store",
+   "options": "Warehouse",
+   "show_description_on_click": 1
+  },
+  {
+   "depends_on": "eval:doc.plan_by=='Company'",
+   "description": "Where the purchase is delivered. Defaults to the company's Default Issue Warehouse.",
+   "fieldname": "receiving_warehouse",
+   "fieldtype": "Link",
+   "label": "Receive Into",
+   "mandatory_depends_on": "eval:doc.plan_by=='Company'",
+   "options": "Warehouse",
+   "show_description_on_click": 1
+  },
+  {
+   "depends_on": "eval:doc.plan_by=='Store' && doc.include_hiring",
+   "description": "New hires have no store yet; their kits are planned here. Defaults to the company's Default Issue Warehouse.",
+   "fieldname": "hiring_warehouse",
+   "fieldtype": "Link",
+   "label": "Store for New Hires",
+   "options": "Warehouse",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Today",
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Posting Date",
+   "reqd": 1
+  },
+  {
+   "description": "Counts what will be needed from the Posting Date up to this date. Defaults from PPE Settings > Company Defaults > Purchase Planning Months.",
+   "fieldname": "plan_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Plan Up To",
+   "reqd": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "description": "Required By on the Material Request. Defaults to the Posting Date.",
+   "fieldname": "schedule_date",
+   "fieldtype": "Date",
+   "label": "Required By",
+   "show_description_on_click": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Draft\nPlanned\nRequested\nPartly Ordered\nOrdered\nPartly Received\nReceived\nStopped\nCancelled",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "include_section",
+   "fieldtype": "Section Break",
+   "label": "What to Plan For"
+  },
+  {
+   "default": "1",
+   "description": "Holdings that expire by the Plan Up To date, or are already due for replacement",
+   "fieldname": "include_expiring",
+   "fieldtype": "Check",
+   "label": "Expiring PPE",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "1",
+   "description": "Planned inspections due by the Plan Up To date, times the share of past inspections of that item found unfit",
+   "fieldname": "include_inspections",
+   "fieldtype": "Check",
+   "label": "Inspection Failures",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "10",
+   "depends_on": "include_inspections",
+   "description": "For items with fewer than 5 past inspections",
+   "fieldname": "default_unfit_rate",
+   "fieldtype": "Percent",
+   "label": "Default Unfit Rate (%)",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "1",
+   "description": "PPE Assignments drafted, awaiting approval or approved but not yet issued",
+   "fieldname": "include_open_requests",
+   "fieldtype": "Check",
+   "label": "Open Requests",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_include",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "Kits for people being hired: Employee Onboarding, Job Offers, Job Openings and Job Requisitions, each person counted once",
+   "fieldname": "include_hiring",
+   "fieldtype": "Check",
+   "label": "New Hires",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "1",
+   "description": "Average monthly issue of disposable PPE, carried forward to the Plan Up To date",
+   "fieldname": "include_disposables",
+   "fieldtype": "Check",
+   "label": "Disposable Usage",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "3",
+   "depends_on": "include_disposables",
+   "fieldname": "usage_months",
+   "fieldtype": "Int",
+   "label": "Average Over (Months)"
+  },
+  {
+   "description": "Added to what is needed, e.g. 10 buys 10% more",
+   "fieldname": "safety_margin",
+   "fieldtype": "Percent",
+   "label": "Safety Margin (%)",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "description": "Use Calculate to fill or refresh. Only Qty to Buy can be changed.",
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "PPE Purchase Plan Item"
+  },
+  {
+   "fieldname": "totals_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "total_demand",
+   "fieldtype": "Float",
+   "label": "Total Needed",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_shortfall",
+   "fieldtype": "Float",
+   "label": "Total Shortfall",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_totals_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_purchase_qty",
+   "fieldtype": "Float",
+   "label": "Total to Buy",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "material_request",
+   "fieldtype": "Link",
+   "label": "Purchase Request",
+   "no_copy": 1,
+   "options": "Material Request",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "Of the Purchase Request, on submitted Purchase Orders",
+   "fieldname": "per_ordered",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Ordered",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "Of the Purchase Request, received into the stores",
+   "fieldname": "per_received",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "% Received",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sources_section",
+   "fieldtype": "Section Break",
+   "label": "Where the Need Comes From"
+  },
+  {
+   "fieldname": "sources",
+   "fieldtype": "Table",
+   "label": "Sources",
+   "options": "PPE Purchase Plan Source",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "PPE Purchase Plan",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "activity_tab",
+   "fieldtype": "Tab Break",
+   "label": "PPE Activity"
+  },
+  {
+   "fieldname": "activity_html",
+   "fieldtype": "HTML",
+   "label": "Activity"
+  },
+  {
+   "fieldname": "connections_tab",
+   "fieldtype": "Tab Break",
+   "label": "Connections",
+   "show_dashboard": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-17 23:07:04.026328",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Purchase Plan",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Stock User",
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Purchase User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "posting_date",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

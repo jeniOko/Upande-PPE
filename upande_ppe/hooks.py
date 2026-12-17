@@ -82,6 +82,10 @@ doc_events = {
 	},
 	"Material Request": {
 		"validate": "upande_ppe.ppe_management.stock.material_request_validate",
+		"after_insert": "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.material_request_saved",
+		"on_submit": "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.material_request_changed",
+		"on_cancel": "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.material_request_gone",
+		"on_trash": "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.material_request_gone",
 	},
 	"Payment Entry": {
 		"on_submit": "upande_ppe.ppe_management.charges.payment_entry_changed",
@@ -119,14 +123,19 @@ doc_events = {
 	},
 	# Signed forms and other evidence on submitted PPE documents cannot be deleted
 	"File": {"on_trash": "upande_ppe.ppe_management.utils.protect_evidence"},
-	# A disposal service bought through procurement brings its supplier and cost back to the disposal
+	# A disposal service bought through procurement brings its supplier and cost back to the disposal;
+	# orders and receipts move PPE Purchase Plans along (Ordered, Received)
 	"Purchase Order": {
-		"on_submit": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
-		"on_cancel": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
+		"on_submit": ["upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase", "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.follow_purchase"],
+		"on_cancel": ["upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase", "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.follow_purchase"],
+	},
+	"Purchase Receipt": {
+		"on_submit": "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.follow_purchase",
+		"on_cancel": "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.follow_purchase",
 	},
 	"Purchase Invoice": {
-		"on_submit": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
-		"on_cancel": "upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase",
+		"on_submit": ["upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase", "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.follow_purchase"],
+		"on_cancel": ["upande_ppe.ppe_management.doctype.ppe_disposal.ppe_disposal.follow_purchase", "upande_ppe.ppe_management.doctype.ppe_purchase_plan.ppe_purchase_plan.follow_purchase"],
 	},
 }
 

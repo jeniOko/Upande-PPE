@@ -131,7 +131,42 @@ def get_custom_fields():
 			"search_index": 1,
 		},
 	]
+	# The PPE document a purchase serves (a PPE Purchase Plan…), carried from the Material Request
+	# through RFQ, Supplier Quotation, Purchase Order, Receipt and Invoice by ERPNext's mapping
+	# (same fieldname), so the PPE document's Connections show each of them
+	purchase_line_fields = [
+		{
+			"fieldname": "ppe_document_type",
+			"fieldtype": "Link",
+			"label": "PPE Document Type",
+			"options": "DocType",
+			"insert_after": "material_request_item",
+			"read_only": 1,
+			"hidden": 1,
+		},
+		{
+			"fieldname": "ppe_document",
+			"fieldtype": "Dynamic Link",
+			"label": "PPE Document",
+			"options": "ppe_document_type",
+			"insert_after": "ppe_document_type",
+			"read_only": 1,
+			"depends_on": "ppe_document",
+			"search_index": 1,
+		},
+	]
+	purchase_lines = {
+		dt: [dict(d) for d in purchase_line_fields]
+		for dt in (
+			"Request for Quotation Item",
+			"Supplier Quotation Item",
+			"Purchase Order Item",
+			"Purchase Receipt Item",
+			"Purchase Invoice Item",
+		)
+	}
 	return {
+		**purchase_lines,
 		# PPE approvers, beside HRMS's leave / expense / shift approvers
 		"Department": [
 			{

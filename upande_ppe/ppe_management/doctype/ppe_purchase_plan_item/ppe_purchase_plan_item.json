@@ -1,0 +1,208 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-10-29 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "item_name",
+  "size",
+  "warehouse",
+  "uom",
+  "needs_size",
+  "cb_demand",
+  "expiring_qty",
+  "inspection_qty",
+  "hiring_qty",
+  "open_request_qty",
+  "disposable_qty",
+  "total_demand",
+  "cb_supply",
+  "actual_qty",
+  "ordered_qty",
+  "requested_qty",
+  "available_qty",
+  "safety_qty",
+  "shortfall_qty",
+  "purchase_qty",
+  "material_request"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Code",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Item Name",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "size",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Size",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Store",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "label": "UOM",
+   "options": "UOM",
+   "read_only": 1
+  },
+  {
+   "description": "A sized item needed for new hires, with no size history to split it by. Not requested: add the sizes on the Material Request by hand.",
+   "fieldname": "needs_size",
+   "fieldtype": "Check",
+   "label": "Sizes Not Known",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "cb_demand",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiring_qty",
+   "fieldtype": "Float",
+   "label": "Expiring",
+   "read_only": 1
+  },
+  {
+   "fieldname": "inspection_qty",
+   "fieldtype": "Float",
+   "label": "Inspection Failures",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hiring_qty",
+   "fieldtype": "Float",
+   "label": "New Hires",
+   "read_only": 1
+  },
+  {
+   "fieldname": "open_request_qty",
+   "fieldtype": "Float",
+   "label": "Open Requests",
+   "read_only": 1
+  },
+  {
+   "fieldname": "disposable_qty",
+   "fieldtype": "Float",
+   "label": "Disposable Usage",
+   "read_only": 1
+  },
+  {
+   "bold": 1,
+   "columns": 1,
+   "fieldname": "total_demand",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Needed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_supply",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "actual_qty",
+   "fieldtype": "Float",
+   "label": "In Stock",
+   "read_only": 1
+  },
+  {
+   "description": "On submitted Purchase Orders, not yet received",
+   "fieldname": "ordered_qty",
+   "fieldtype": "Float",
+   "label": "On Order",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "description": "On Material Requests, not yet ordered",
+   "fieldname": "requested_qty",
+   "fieldtype": "Float",
+   "label": "Requested",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "columns": 1,
+   "description": "In stock + on order + requested",
+   "fieldname": "available_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Available",
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "safety_qty",
+   "fieldtype": "Float",
+   "label": "Safety Stock",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "shortfall_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Shortfall",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "description": "Starts at the shortfall; change it before submitting",
+   "fieldname": "purchase_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty to Buy",
+   "read_only_depends_on": "eval:parent.docstatus > 0",
+   "show_description_on_click": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "material_request",
+   "fieldtype": "Link",
+   "label": "Material Request",
+   "no_copy": 1,
+   "options": "Material Request",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-17 22:53:48.551680",
+ "modified_by": "Administrator",
+ "module": "PPE Management",
+ "name": "PPE Purchase Plan Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

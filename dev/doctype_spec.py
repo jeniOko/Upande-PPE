@@ -286,6 +286,13 @@ doctype(
 			columns=2,
 			description="Publish a new version as a new record; each assignment keeps the version that was acknowledged",
 		),
+		f(
+			"planning_months",
+			"Int",
+			"Purchase Planning Months",
+			non_negative=1,
+			description="How far ahead a new PPE Purchase Plan looks: it sets Plan Up To that many months from the Posting Date. Blank: 3 months.",
+		),
 	],
 	istable=1,
 )
@@ -1930,6 +1937,178 @@ doctype(
 )
 
 
+# ── Purchase planning: what PPE will be needed up to a date, against what the stores have and
+# have on order, so the shortfall can go to purchasing as one Material Request.
+PLAN_SOURCES = ["Expiring", "Inspection", "Hiring", "Open Request", "Disposable Usage"]
+# Where the plan is: from the Purchase Material Request's % Ordered and % Received, as ERPNext keeps them
+PLAN_STATUSES = [
+	"Draft",
+	"Planned",
+	"Requested",
+	"Partly Ordered",
+	"Ordered",
+	"Partly Received",
+	"Received",
+	"Stopped",
+	"Cancelled",
+]
+
+doctype(
+	"PPE Purchase Plan Item",
+	[
+		link("item_code", "Item", read_only=1, in_list_view=1, columns=2),
+		ro("item_name", "Data", "Item Name", in_list_view=1, columns=2),
+		ro("size", "Data", "Size", in_list_view=1, columns=1),
+		link("warehouse", "Warehouse", "Store", read_only=1, in_list_view=1, columns=1),
+		link("uom", "UOM", "UOM", read_only=1),
+		ro(
+			"needs_size",
+			"Check",
+			"Sizes Not Known",
+			description="A sized item needed for new hires, with no size history to split it by. Not requested: add the sizes on the Material Request by hand.",
+		),
+		col("cb_demand"),
+		ro("expiring_qty", "Float", "Expiring"),
+		ro("inspection_qty", "Float", "Inspection Failures"),
+		ro("hiring_qty", "Float", "New Hires"),
+		ro("open_request_qty", "Float", "Open Requests"),
+		ro("disposable_qty", "Float", "Disposable Usage"),
+		ro("total_demand", "Float", "Needed", in_list_view=1, columns=1, bold=1),
+		col("cb_supply"),
+		ro("actual_qty", "Float", "In Stock"),
+		ro("ordered_qty", "Float", "On Order", description="On submitted Purchase Orders, not yet received"),
+		ro("requested_qty", "Float", "Requested", description="On Material Requests, not yet ordered"),
+		ro("available_qty", "Float", "Available", in_list_view=1, columns=1, description="In stock + on order + requested"),
+		ro("safety_qty", "Float", "Safety Stock"),
+		ro("shortfall_qty", "Float", "Shortfall", in_list_view=1, columns=1),
+		f(
+			"purchase_qty",
+			"Float",
+			"Qty to Buy",
+			in_list_view=1,
+			columns=1,
+			read_only_depends_on="eval:parent.docstatus > 0",
+			description="Starts at the shortfall; change it before submitting",
+		),
+		link("material_request", "Material Request", read_only=1, no_copy=1, allow_on_submit=1),
+	],
+	istable=1,
+)
+
+doctype(
+	"PPE Purchase Plan Source",
+	[
+		select("source", PLAN_SOURCES, read_only=1, in_list_view=1, columns=1),
+		link("item_code", "Item", read_only=1, in_list_view=1, columns=2),
+		link("warehouse", "Warehouse", "Store", read_only=1, in_list_view=1, columns=1),
+		ro("qty", "Float", "Qty", in_list_view=1, columns=1),
+		ro("due_date", "Date", "Needed By", in_list_view=1, columns=1),
+		col("cb1"),
+		link("reference_doctype", "DocType", "Reference Type", read_only=1),
+		f("reference_name", "Dynamic Link", "Reference", "reference_doctype", read_only=1, in_list_view=1, columns=2),
+		link("employee", "Employee", read_only=1),
+		ro("employee_name", "Data", "For", in_list_view=1, columns=1),
+		ro("remarks", "Small Text", in_list_view=1, columns=1),
+	],
+	istable=1,
+)
+
+doctype(
+	"PPE Purchase Plan",
+	[
+		naming_series("PPE-PLN-.YYYY.-"),
+		link("company", "Company", reqd=1, in_standard_filter=1),
+		select(
+			"plan_by",
+			["Store", "Company"],
+			"Plan By",
+			reqd=1,
+			default="Store",
+			in_list_view=1,
+			description="Store: each store's needs against its own stock. Company: needs and stock added up across the company's stores, bought into one receiving store.",
+		),
+		link(
+			"warehouse",
+			"Warehouse",
+			"Store",
+			in_standard_filter=1,
+			depends_on="eval:doc.plan_by=='Store'",
+			description="Plan one store only. Blank: every store, each planned on its own.",
+		),
+		link(
+			"receiving_warehouse",
+			"Warehouse",
+			"Receive Into",
+			depends_on="eval:doc.plan_by=='Company'",
+			mandatory_depends_on="eval:doc.plan_by=='Company'",
+			description="Where the purchase is delivered. Defaults to the company's Default Issue Warehouse.",
+		),
+		link(
+			"hiring_warehouse",
+			"Warehouse",
+			"Store for New Hires",
+			depends_on="eval:doc.plan_by=='Store' && doc.include_hiring",
+			description="New hires have no store yet; their kits are planned here. Defaults to the company's Default Issue Warehouse.",
+		),
+		col("cb1"),
+		f("posting_date", "Date", reqd=1, default="Today", in_list_view=1),
+		f("plan_date", "Date", "Plan Up To", reqd=1, in_list_view=1, description="Counts what will be needed from the Posting Date up to this date. Defaults from PPE Settings > Company Defaults > Purchase Planning Months."),
+		f("schedule_date", "Date", "Required By", description="Required By on the Material Request. Defaults to the Posting Date."),
+		select("status", PLAN_STATUSES, default="Draft", read_only=1, no_copy=1, allow_on_submit=1, in_standard_filter=1, in_list_view=1),
+		sec("include_section", "What to Plan For", collapsible=1),
+		f("include_expiring", "Check", "Expiring PPE", default="1", description="Holdings that expire by the Plan Up To date, or are already due for replacement"),
+		f(
+			"include_inspections",
+			"Check",
+			"Inspection Failures",
+			default="1",
+			description="Planned inspections due by the Plan Up To date, times the share of past inspections of that item found unfit",
+		),
+		f(
+			"default_unfit_rate",
+			"Percent",
+			"Default Unfit Rate (%)",
+			default="10",
+			depends_on="include_inspections",
+			description="For items with fewer than 5 past inspections",
+		),
+		f("include_open_requests", "Check", "Open Requests", default="1", description="PPE Assignments drafted, awaiting approval or approved but not yet issued"),
+		col("cb_include"),
+		f(
+			"include_hiring",
+			"Check",
+			"New Hires",
+			default="1",
+			description="Kits for people being hired: Employee Onboarding, Job Offers, Job Openings and Job Requisitions, each person counted once",
+		),
+		f("include_disposables", "Check", "Disposable Usage", default="1", description="Average monthly issue of disposable PPE, carried forward to the Plan Up To date"),
+		f("usage_months", "Int", "Average Over (Months)", default="3", depends_on="include_disposables"),
+		f("safety_margin", "Percent", "Safety Margin (%)", description="Added to what is needed, e.g. 10 buys 10% more"),
+		sec("items_section", "Items"),
+		f("items", "Table", options="PPE Purchase Plan Item", description="Use Calculate to fill or refresh. Only Qty to Buy can be changed."),
+		sec("totals_section"),
+		ro("total_demand", "Float", "Total Needed", no_copy=1),
+		col("cb_totals"),
+		ro("total_shortfall", "Float", "Total Shortfall", no_copy=1),
+		col("cb_totals_2"),
+		ro("total_purchase_qty", "Float", "Total to Buy", no_copy=1),
+		link("material_request", "Material Request", "Purchase Request", read_only=1, no_copy=1, allow_on_submit=1),
+		f("per_ordered", "Percent", "% Ordered", read_only=1, no_copy=1, allow_on_submit=1, print_hide=1, in_list_view=1, description="Of the Purchase Request, on submitted Purchase Orders"),
+		f("per_received", "Percent", "% Received", read_only=1, no_copy=1, allow_on_submit=1, print_hide=1, in_list_view=1, description="Of the Purchase Request, received into the stores"),
+		sec("sources_section", "Where the Need Comes From", collapsible=1),
+		f("sources", "Table", options="PPE Purchase Plan Source", read_only=1),
+		sec("notes_section", "Notes", collapsible=1),
+		f("remarks", "Small Text"),
+		amended_from("PPE Purchase Plan"),
+	]
+	+ TIMELINE
+	+ [tab("connections_tab", "Connections", show_dashboard=1)],
+	autoname="naming_series:",
+	is_submittable=1,
+	sort_field="posting_date",
+)
+
+
 # ── Employee sizes: one record per employee and size attribute (Shoe Size 42, Overall L).
 # Kits turn a sized item into the employee's size from these; sizes picked on requests are
 # recorded here. A plain list (not a table on Employee) so HR can import them in bulk.
@@ -2006,6 +2185,15 @@ PERMISSIONS = {
 		perm("HR Manager", submittable=True),
 		perm("HR User", "submit", delete=0),
 		perm("Stock User", "read", write=1),
+	],
+	# Planning: the store and HR plan; purchasing acts on the Material Request
+	"PPE Purchase Plan": [
+		SM,
+		perm("Stock Manager", submittable=True),
+		perm("HR Manager", submittable=True),
+		perm("Stock User", "write", delete=0),
+		perm("HR User", "read"),
+		perm("Purchase User", "read"),
 	],
 	# Kept by the system; everyone who works with PPE can look a unit up
 	"PPE Serial No": [

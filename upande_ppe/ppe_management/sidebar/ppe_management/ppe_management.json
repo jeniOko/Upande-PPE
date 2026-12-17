@@ -121,6 +121,22 @@
   {
    "added": 0,
    "child": 0,
+   "collapsible": 0,
+   "hidden": 0,
+   "icon": "",
+   "indent": 0,
+   "is_default_module": 0,
+   "keep_closed": 0,
+   "label": "PPE Purchase Plan",
+   "link_to": "PPE Purchase Plan",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "child": 0,
    "collapsible": 1,
    "hidden": 0,
    "icon": "",
@@ -407,7 +423,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-16 15:48:09.300831",
+ "modified": "2026-12-17 22:40:54.346977",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Management",
