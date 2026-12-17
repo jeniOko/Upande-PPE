@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, cint, get_link_to_form, getdate, nowdate
+from frappe.utils import add_days, cint, flt, get_link_to_form, getdate, nowdate
 
 from upande_ppe.ppe_management.doctype.ppe_inspection_template.ppe_inspection_template import (
 	get_default_template,
@@ -33,6 +33,8 @@ FIT = "Fit for Use"
 # Conditions, kept few: Good, Worn Out (still usable), Damaged; plus Not Applicable (checkpoint) or
 # Not Presented (whole item, Standard Check)
 CRITICAL_DEFECTS = ("Damaged",)
+# Holdings an inspection can be done on
+INSPECTABLE = ("In Use", "Due for Replacement", "Expired")
 
 
 def suggest_standard_outcome(rows):
@@ -173,9 +175,29 @@ class PPEInspection(Document):
 		self.set("checkpoints", [])
 		self.replacement_reason = None
 		self.mark_for_disposal = 0
-		if not self.holdings and self.docstatus == 0:
-			for row in get_holdings_to_inspect(self.employee):
-				self.append("holdings", row)
+		if self.docstatus == 0:
+			from upande_ppe.ppe_management.utils import resolve_holding_rows
+
+			self.set("holdings", [d for d in self.holdings if d.item_code or d.ppe_assignment_item])
+			if not self.holdings:
+				for row in get_holdings_to_inspect(self.employee):
+					self.append("holdings", row)
+			# Items picked on the form: their holding, and what it shows
+			resolve_holding_rows(self.holdings, lambda d: self.employee, INSPECTABLE)
+			for d in self.holdings:
+				h = get_holding(d.ppe_assignment_item)
+				d.update(
+					{
+						"item_code": h.item_code,
+						"item_name": h.item_name,
+						"ppe_assignment": h.parent,
+						"qty": flt(h.issued_qty) - flt(h.returned_qty),
+						"issue_date": h.issue_date,
+						"expiry_date": h.expiry_date,
+						"holding_status": h.holding_status,
+					}
+				)
+				d.action = d.action or "None"
 		seen = set()
 		for d in self.holdings:
 			if d.ppe_assignment_item in seen:
@@ -300,6 +322,19 @@ class PPEInspection(Document):
 	# ── validation ───────────────────────────────────────────────────────────
 
 	def validate_holding(self):
+		if self.item_code and self.docstatus == 0:
+			current = frappe.db.get_value("PPE Assignment Item", self.ppe_assignment_item, "item_code") if self.ppe_assignment_item else None
+			if current != self.item_code:
+				# The item was picked on the form: the employee's holding of it
+				from upande_ppe.ppe_management.utils import find_held
+
+				held = find_held(self.employee, self.item_code, INSPECTABLE)
+				if not held:
+					frappe.throw(
+						_("{0} has no {1} that can be inspected.").format(frappe.bold(self.employee_name or self.employee), frappe.bold(self.item_code)),
+						title=_("Not Held"),
+					)
+				self.ppe_assignment_item = held[0].ppe_assignment_item
 		if not self.ppe_assignment_item:
 			# Can be saved without the item; it is needed when the check is submitted
 			self.ppe_assignment = self.item_code = None
@@ -511,7 +546,7 @@ def send_for_repair(name):
 
 
 def get_holdings_to_inspect(employee):
-	from upande_ppe.ppe_management.utils import get_employee_holdings
+	from upande_ppe.ppe_management.utils import get_held_ppe
 
 	return [
 		{
@@ -525,7 +560,7 @@ def get_holdings_to_inspect(employee):
 			"holding_status": h.holding_status,
 			"action": "None",
 		}
-		for h in get_employee_holdings(employee, ("In Use", "Due for Replacement", "Expired"))
+		for h in get_held_ppe(employee, INSPECTABLE)
 	]
 
 

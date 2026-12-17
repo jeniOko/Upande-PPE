@@ -93,9 +93,19 @@ def get_kit_lines(employee_doc, company, kit=None):
 	"""Merged kit lines for an employee, plus the kits used. No permission check.
 	`kit` overrides the matched kit (chosen on the assignment); the company-wide base still applies.
 	A disposable kit stands alone: only its own items, all disposable."""
+	from upande_ppe.ppe_management.sizes import fill_sizes
+
 	if kit and is_disposable_kit(kit):
-		return kit, None, disposable_lines(kit)
-	matched, base = get_matching_kits(employee_doc, company)
+		lines = disposable_lines(kit)
+		fill_sizes(employee_doc.name if employee_doc else None, lines)
+		return kit, None, add_item_details(lines)
+	if employee_doc is None:
+		# A visitor: no one to match kits to, so only the kit chosen, without the company-wide base
+		if not kit:
+			return None, None, []
+		matched, base = kit, None
+	else:
+		matched, base = get_matching_kits(employee_doc, company)
 	kit = kit or matched
 	if kit == base:
 		kit = None
@@ -118,15 +128,31 @@ def get_kit_lines(employee_doc, company, kit=None):
 				"disposable": 1 if (d.get("disposable") or kit_doc.get("disposable_kit")) else 0,
 				"kit": kit_name,
 			}
-	return kit, base, list(lines.values())
+	lines = list(lines.values())
+	# Sized items become the employee's size where it is known; the rest wait for Choose Sizes
+	fill_sizes(employee_doc.name if employee_doc else None, lines)
+	return kit, base, add_item_details(lines)
+
+
+def add_item_details(lines):
+	"""Name, group and UOM of each line's item (after sizing), so a row filled before the first
+	save shows them: Frappe fetches them from the Item only when the form is saved."""
+	for line in lines:
+		item = frappe.get_cached_value("Item", line["item_code"], ["item_name", "item_group", "stock_uom", "variant_of"], as_dict=True)
+		if item:
+			line.update(item_name=item.item_name, item_group=item.item_group, uom=item.stock_uom, variant_of=item.variant_of)
+	return lines
 
 
 @frappe.whitelist()
-def get_kit_items(employee, company=None, kit=None):
-	"""Lines an employee is entitled to: `{kit, base_kit, items: [...]}`."""
+def get_kit_items(employee=None, company=None, kit=None):
+	"""Lines an employee is entitled to: `{kit, base_kit, items: [...]}`. Without an employee (a
+	visitor's cover), the lines of the kit chosen."""
 	frappe.has_permission("PPE Assignment", "create", throw=True)
-	emp = frappe.get_doc("Employee", employee)
-	kit, base, items = get_kit_lines(emp, company or emp.company, kit)
+	emp = frappe.get_doc("Employee", employee) if employee else None
+	if not emp and not kit:
+		return {"kit": None, "base_kit": None, "items": []}
+	kit, base, items = get_kit_lines(emp, company or (emp.company if emp else None), kit)
 	return {"kit": kit or base, "base_kit": base if kit else None, "items": items}
 
 
@@ -212,13 +238,17 @@ def get_disposable_kits(employee, company):
 
 
 @frappe.whitelist()
-def get_disposable_kit_lines(kit, packs=1):
-	"""The items of a disposable kit, quantities times the number of packs."""
+def get_disposable_kit_lines(kit, packs=1, employee=None):
+	"""The items of a disposable kit, quantities times the number of packs, in the employee's sizes."""
+	from upande_ppe.ppe_management.sizes import fill_sizes
+
 	frappe.has_permission("PPE Assignment", "read", throw=True)
 	doc = frappe.get_cached_doc("PPE Kit", kit)
 	if not doc.disposable_kit:
 		frappe.throw(_("{0} is not a disposable kit.").format(kit))
-	return disposable_lines(kit, max(flt(packs), 1))
+	lines = disposable_lines(kit, max(flt(packs), 1))
+	fill_sizes(employee, lines)
+	return add_item_details(lines)
 
 
 def get_entitlements(employee, company, kit=None):

@@ -73,6 +73,8 @@ def get_ppe_approvers(doctype: str, txt: str, searchfield: str, start: int, page
 	approvers += department_approvers(departments, txt)
 
 	if not approvers:
+		if not frappe.utils.cint(get_settings().ppe_approver_mandatory):
+			return []  # optional (PPE Settings): the request is submitted without one
 		msg = _("Please set {0} for the Employee: {1}").format(
 			frappe.bold(_("PPE Approver")), get_link_to_form("Employee", filters["employee"], employee.employee_name)
 		)

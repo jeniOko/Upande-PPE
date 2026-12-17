@@ -34,6 +34,7 @@ def execute(filters=None):
 			ai.item_code,
 			ai.item_name,
 			ai.item_group,
+			ai.size,
 			(ai.issued_qty - ai.returned_qty).as_("qty"),  # still with the employee
 			ai.issue_date,
 			ai.expiry_date,
@@ -50,7 +51,7 @@ def execute(filters=None):
 
 	today = nowdate()
 	for r in data:
-		r.size = get_size_label(r.item_code)
+		r.size = r.size or get_size_label(r.item_code)
 		r.days_to_expiry = date_diff(r.expiry_date, today) if r.expiry_date else None
 
 	columns = [

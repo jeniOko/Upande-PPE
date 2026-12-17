@@ -105,6 +105,77 @@ upande_ppe.ppe_item_filter_query = () => ({
 	filters: { include_templates: 1 },
 });
 
+// ── picking a held item on a line, as on any form ─────────────────────────────
+// The Item field lists only the PPE items the employee holds (PPE Item Groups of PPE Settings);
+// picking one finds the holding it is, asking which when the employee has several.
+upande_ppe.held_items = {
+	// set_query for an Item field. opts: employee(doc) -> employee, statuses, table (holdings already on it)
+	query(frm, opts) {
+		return (doc) => ({
+			query: "upande_ppe.ppe_management.utils.held_item_query",
+			filters: {
+				employee: opts.employee(doc) || "",
+				statuses: opts.statuses,
+				exclude: opts.table ? (frm.doc[opts.table] || []).map((d) => d.ppe_assignment_item).filter(Boolean) : [],
+				doctype: frm.doctype,
+				docname: frm.is_new() ? "" : frm.doc.name,
+			},
+		});
+	},
+
+	// Resolves to the holding picked (or null). opts: employee, item_code, statuses, exclude
+	pick(opts) {
+		return frappe
+			.xcall("upande_ppe.ppe_management.utils.get_held_item_holdings", {
+				employee: opts.employee,
+				item_code: opts.item_code,
+				statuses: opts.statuses,
+				exclude: opts.exclude || [],
+				doctype: opts.frm ? opts.frm.doctype : null,
+				docname: opts.frm && !opts.frm.is_new() ? opts.frm.doc.name : null,
+			})
+			.then((rows) => {
+				if (!rows.length) {
+					frappe.show_alert({ message: __("{0} does not hold {1}.", [opts.employee_name || opts.employee, opts.item_code]), indicator: "orange" });
+					return null;
+				}
+				if (rows.length === 1) return rows[0];
+				return new Promise((resolve) => {
+					const label = (h) =>
+						[
+							h.ppe_assignment,
+							__("Qty {0}", [flt(h.qty)]),
+							h.issue_date ? __("issued {0}", [frappe.datetime.str_to_user(h.issue_date)]) : "",
+							__(h.holding_status),
+						]
+							.filter(Boolean)
+							.join(" · ");
+					const d = new frappe.ui.Dialog({
+						title: __("Which {0}?", [opts.item_code]),
+						fields: [
+							{
+								fieldtype: "Select",
+								fieldname: "holding",
+								label: __("Holding"),
+								reqd: 1,
+								options: rows.map((h) => ({ value: h.ppe_assignment_item, label: label(h) })),
+								default: rows[0].ppe_assignment_item,
+							},
+						],
+						primary_action_label: __("Use"),
+						primary_action(v) {
+							d.__picked = true;
+							d.hide();
+							resolve(rows.find((h) => h.ppe_assignment_item === v.holding));
+						},
+					});
+					d.onhide = () => !d.__picked && resolve(null);
+					d.show();
+				});
+			});
+	},
+};
+
 upande_ppe.holding_pill = (status) => upande_ppe.pill(status, upande_ppe.HOLDING_COLORS[status]);
 
 // Colour the Holding Status column in any grid that has one
@@ -129,14 +200,249 @@ upande_ppe.setup_reason_field = (frm, fieldname, table_field) => {
 
 // ── item queries ─────────────────────────────────────────────────────────────
 
+// A sized line offers its sizes; a new line offers items, a sized item once (its size is
+// picked after), and sizes too when a code is typed
 upande_ppe.set_ppe_item_query = (frm, table_field, fieldname = "item_code") => {
 	frm.set_query(fieldname, table_field, (doc, cdt, cdn) => {
 		const row = locals[cdt][cdn];
 		return {
 			query: "upande_ppe.ppe_management.utils.ppe_item_query",
-			filters: { template: row.template_item || "" },
+			filters: row.template_item ? { template: row.template_item } : { pick: 1 },
 		};
 	});
+};
+
+// ── item codes ───────────────────────────────────────────────────────────────
+
+// How an item is named to people: its code, with its name when that says more
+upande_ppe.item_label = (code, name) =>
+	!code ? name || "" : name && name !== code ? `${code}: ${name}` : code;
+
+// Item columns in PPE tables always show the item code (Frappe may show only the name when
+// Item is set to show titles in links). Next to an Item Name column, the code alone; else code: name.
+upande_ppe.show_item_codes = (frm) => {
+	(frm.meta.fields || [])
+		.filter((tdf) => tdf.fieldtype === "Table")
+		.forEach((tdf) => {
+			const fields = frappe.get_meta(tdf.options)?.fields || [];
+			fields
+				.filter((df) => df.fieldtype === "Link" && df.options === "Item")
+				.forEach((df) => {
+					const name_df = fields.find((x) => x.fetch_from === `${df.fieldname}.item_name`);
+					const with_name = !(name_df && name_df.in_list_view && !name_df.hidden);
+					const meta_df = frappe.meta.get_docfield(tdf.options, df.fieldname);
+					if (!meta_df) return;
+					meta_df.formatter = (value, field, options, doc) => {
+						if (!value) return "";
+						const name = with_name && name_df ? doc?.[name_df.fieldname] : null;
+						const label = with_name ? upande_ppe.item_label(value, name) : value;
+						return frappe.form.formatters.Link(value, field, { ...(options || {}), label }, doc);
+					};
+				});
+		});
+};
+[...upande_ppe.SUBMITTABLE, "PPE Kit"].forEach((doctype) =>
+	frappe.ui.form.on(doctype, { setup: (frm) => upande_ppe.show_item_codes(frm) })
+);
+
+// ── sizes ────────────────────────────────────────────────────────────────────
+
+const SIZES_METHOD = "upande_ppe.ppe_management.sizes";
+
+upande_ppe.sizes = {
+	// A line's item was just set: a sized item takes the employee's size, or asks for it;
+	// a size shows in the Size column. opts: as for choose() (employee or employee_field)
+	on_item_change(frm, cdt, cdn, opts = {}) {
+		if (frm._ppe_sizing) return;
+		const row_ = locals[cdt][cdn];
+		const employee = opts.employee || (opts.employee_field ? row_[opts.employee_field] : null);
+		const row = locals[cdt][cdn];
+		if (!row.item_code) return frappe.model.set_value(cdt, cdn, "size", "");
+		const code = row.item_code;
+		return frappe
+			.xcall(`${SIZES_METHOD}.get_size_choices`, {
+				item_codes: [code],
+				warehouse: row.warehouse || frm.doc.issue_warehouse,
+				employee: employee || null,
+			})
+			.then((r) => {
+				const info = r[code];
+				if (row.item_code !== code) return;
+				if (!info) {
+					frappe.model.set_value(cdt, cdn, "size", "");
+					if (row.template_item && row.template_item !== code) frappe.model.set_value(cdt, cdn, "template_item", "");
+					return;
+				}
+				if (row.template_item !== info.template) frappe.model.set_value(cdt, cdn, "template_item", info.template);
+				if (code !== info.template) {
+					const size = info.sizes.find((s) => s.item_code === code);
+					frappe.model.set_value(cdt, cdn, "size", size ? size.size : "");
+					return;
+				}
+				// The template itself: use the employee's size, else ask
+				frappe.model.set_value(cdt, cdn, "size", "");
+				if (info.suggested) {
+					frappe.model.set_value(cdt, cdn, "item_code", info.suggested);
+					frappe.show_alert({
+						message: __("{0}: size {1}, {2}", [
+							info.template_name || info.template,
+							(info.sizes.find((s) => s.item_code === info.suggested) || {}).size || info.suggested,
+							info.source === "profile" ? __("from the employee's sizes") : __("as last issued"),
+						]),
+						indicator: "green",
+					});
+				} else {
+					upande_ppe.sizes.choose(frm, { table: row.parentfield, rows: [row.name], ...opts });
+				}
+			});
+	},
+
+	// Lines whose item comes in sizes: the ones still waiting first.
+	sized_rows(frm, table, only_missing) {
+		return (frm.doc[table] || []).filter((d) => d.item_code && (d.template_item || d.size) && (!only_missing || !d.size));
+	},
+
+	/* The size picker: each line's sizes as buttons with their stock; the employee's size
+	   is preselected. opts: {table, rows?: [row names], employee?: one employee for all,
+	   employee_field?: the row field holding each line's employee (Bulk)} */
+	choose(frm, opts) {
+		const table = opts.table || "items";
+		let rows = (frm.doc[table] || []).filter((d) => d.item_code && (!opts.rows || opts.rows.includes(d.name)));
+		if (!rows.length) return;
+		const warehouse = frm.doc.issue_warehouse;
+		frappe
+			.xcall(`${SIZES_METHOD}.get_size_choices`, {
+				item_codes: [...new Set(rows.map((d) => d.item_code))],
+				warehouse,
+				employee: opts.employee || null,
+			})
+			.then((info) => {
+				rows = rows.filter((d) => info[d.item_code]);
+				if (!rows.length) {
+					frappe.msgprint(__("None of these items comes in sizes."), __("Choose Sizes"));
+					return;
+				}
+				const missing = rows.filter((d) => d.item_code === info[d.item_code].template);
+				if (!opts.rows && missing.length) rows = missing;
+				const picked = {};
+				rows.forEach((d) => {
+					const i = info[d.item_code];
+					picked[d.name] = d.item_code !== i.template ? d.item_code : opts.employee ? i.suggested || "" : "";
+				});
+				const d = new frappe.ui.Dialog({
+					title: __("Choose Sizes"),
+					size: rows.length > 6 || opts.employee_field ? "large" : "",
+					fields: [{ fieldtype: "HTML", fieldname: "sizes_html" }],
+					primary_action_label: __("Apply"),
+					primary_action() {
+						const changed = rows.filter((r) => picked[r.name] && picked[r.name] !== r.item_code);
+						d.hide();
+						// The sizes are known here, so the lines' own item handler need not look them up
+						frm._ppe_sizing = true;
+						Promise.all(
+							changed.map((r) => {
+								const i = info[r.item_code];
+								const code = picked[r.name];
+								return frappe.model.set_value(r.doctype, r.name, {
+									template_item: i.template,
+									item_code: code,
+									size: (i.sizes.find((s) => s.item_code === code) || {}).size || "",
+								});
+							})
+						).finally(() => {
+							frm._ppe_sizing = false;
+							frm.refresh_field(table);
+							upande_ppe.sizes.add_button(frm, table, opts);
+							if (changed.length) frappe.show_alert({ message: __("Size set on {0} lines", [changed.length]), indicator: "green" });
+						});
+					},
+				});
+				const $body = d.get_field("sizes_html").$wrapper;
+				const esc = frappe.utils.escape_html;
+				const groups = {};
+				rows.forEach((r) => (groups[info[r.item_code].template] ||= []).push(r));
+				const html = Object.entries(groups)
+					.map(([template, group]) => {
+						const i = info[group[0].item_code];
+						const all = opts.employee_field && group.length > 1
+							? `<div class="ppe-size-all text-muted small">${__("All below")}: ${i.sizes
+									.map((s) => `<button type="button" class="btn btn-xs btn-default ppe-size-all-btn" data-template="${esc(template)}" data-code="${esc(s.item_code)}">${esc(s.size || s.item_code)}</button>`)
+									.join(" ")}</div>`
+							: "";
+						const lines = group
+							.map((r) => {
+								const who = opts.employee_field
+									? `<div class="ppe-size-who">${esc(r[`${opts.employee_field}_name`] || r[opts.employee_field] || "")}</div>`
+									: `<div class="ppe-size-who">${__("Row {0}", [r.idx])}</div>`;
+								const chips = i.sizes
+									.map((s) => {
+										const stock = warehouse ? flt(s.actual_qty) : null;
+										const cls = [
+											"ppe-size-chip",
+											picked[r.name] === s.item_code ? "selected" : "",
+											stock === 0 ? "no-stock" : "",
+										].join(" ");
+										return `<button type="button" class="${cls}" data-row="${esc(r.name)}" data-code="${esc(s.item_code)}" title="${esc(upande_ppe.item_label(s.item_code, s.item_name))}">
+											<span class="ppe-size-value">${esc(s.size || s.item_code)}</span>
+											${stock === null ? "" : `<span class="ppe-size-stock">${stock ? __("{0} in stock", [stock]) : __("none")}</span>`}
+										</button>`;
+									})
+									.join("");
+								const hint = !opts.employee_field && i.suggested && picked[r.name] === i.suggested && r.item_code === i.template
+									? `<span class="text-muted small">${i.source === "profile" ? __("from the employee's sizes") : __("as last issued")}</span>`
+									: "";
+								return `<div class="ppe-size-line">${who}<div class="ppe-size-chips">${chips}</div>${hint}</div>`;
+							})
+							.join("");
+						return `<div class="ppe-size-group">
+							<div class="ppe-size-item">${esc(upande_ppe.item_label(template, i.template_name))}
+								<span class="text-muted small">${esc(i.attributes.join(" / "))}</span></div>
+							${all}${lines}</div>`;
+					})
+					.join("");
+				$body.html(
+					`<div class="ppe-sizes">${html}</div>
+					<div class="text-muted small">${
+						opts.employee_field
+							? __("Sizes picked here are kept for each employee once the assignment is submitted.")
+							: __("Sizes picked here are kept for the employee once the request is submitted, and fill in next time.")
+					}${warehouse ? " " + __("Stock is in {0}.", [esc(warehouse)]) : ""}</div>`
+				);
+				const select = (row, code) => {
+					picked[row] = code;
+					$body.find(`.ppe-size-chip[data-row="${CSS.escape(row)}"]`).each(function () {
+						$(this).toggleClass("selected", this.dataset.code === code);
+					});
+				};
+				$body.on("click", ".ppe-size-chip", function () {
+					select(this.dataset.row, this.dataset.code);
+				});
+				$body.on("click", ".ppe-size-all-btn", function () {
+					(groups[this.dataset.template] || []).forEach((r) => select(r.name, this.dataset.code));
+				});
+				d.show();
+			});
+	},
+
+	// The "Choose Sizes" button over a table, while there are sized lines to set
+	add_button(frm, table, opts) {
+		const grid = frm.get_field(table)?.grid;
+		if (!grid) return;
+		// Frappe keeps grid buttons by label, and this label carries a count
+		Object.keys(grid.custom_buttons || {}).forEach((label) => {
+			if (grid.custom_buttons[label].hasClass("ppe-choose-sizes")) {
+				grid.custom_buttons[label].remove();
+				delete grid.custom_buttons[label];
+			}
+		});
+		if (frm.doc.docstatus !== 0 || !upande_ppe.sizes.sized_rows(frm, table).length) return;
+		const missing = upande_ppe.sizes.sized_rows(frm, table, true).length;
+		const btn = grid.add_custom_button(
+			missing ? __("Choose Sizes ({0} missing)", [missing]) : __("Choose Sizes"),
+			() => upande_ppe.sizes.choose(frm, { table, ...opts })
+		);
+		btn.addClass("ppe-choose-sizes").toggleClass("btn-warning", !!missing);
+	},
 };
 
 // ── activity timeline (from the PPE Audit Log) ───────────────────────────────
@@ -189,7 +495,7 @@ upande_ppe.draw_activity = ($wrapper, rows, state = { category: "", limit: 40 })
 	const qty = (r) => (flt(r.qty) ? ` × ${format_number(r.qty, null, 0).replace(/\.0+$/, "")}` : "");
 	const entry = (r) => {
 		const cat = ACTIVITY_CATEGORIES[r.category] || { color: "gray", label: r.category };
-		const what = r.item_name || r.item_code;
+		const what = upande_ppe.item_label(r.item_code, r.item_name);
 		const status =
 			r.from_status || r.to_status
 				? `<div class="ppe-act-status">${r.from_status ? upande_ppe.holding_pill(r.from_status) + ' <span class="text-muted">→</span> ' : ""}${

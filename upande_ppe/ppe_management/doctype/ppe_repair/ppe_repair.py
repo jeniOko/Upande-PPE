@@ -164,10 +164,12 @@ class PPERepair(Document):
 def get_repairable_holdings(employee, company, item_code=None, item_group=None, exclude_parent=None):
 	"""The employee's issued PPE that can go for repair, narrowed by item."""
 	frappe.has_permission("PPE Repair", "write", throw=True)
+	from upande_ppe.ppe_management.utils import get_ppe_item_groups
+
 	holdings = get_employee_holdings(
 		employee=employee,
 		statuses=REPAIRABLE_STATUSES,
-		item_groups=item_group_with_descendants(item_group) if item_group else None,
+		item_groups=item_group_with_descendants(item_group) if item_group else (get_ppe_item_groups() or None),
 		filters={"company": company},
 	)
 	if item_code:

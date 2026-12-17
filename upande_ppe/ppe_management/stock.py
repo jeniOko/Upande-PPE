@@ -468,6 +468,9 @@ def undo_returns(se, reference):
 			)
 		else:
 			frappe.db.set_value("PPE Assignment Item", h.name, "returned_qty", returned, update_modified=False)
+			from upande_ppe.ppe_management.serials import undo_returned_part
+
+			undo_returned_part(h.name, reference)
 		for new_row in frappe.get_all("PPE Assignment Item", filters={"replaces": h.name, "docstatus": 1}, pluck="name"):
 			frappe.db.set_value("PPE Assignment Item", new_row, "old_item_returned", 0, update_modified=False)
 		frappe.get_doc("PPE Assignment", h.parent).db_set_totals()
@@ -594,6 +597,14 @@ def stock_entry_validate(doc, method=None):
 	validate_ppe_route(doc)
 	if doc.stock_entry_type == "PPE Issue":
 		validate_issue_lines(doc)
+		if doc.docstatus < 2:
+			from upande_ppe.ppe_management.serials import validate_issue_serials
+
+			validate_issue_serials(doc)
+	elif doc.stock_entry_type in RETURN_OUTCOME_BY_TYPE and doc.docstatus < 2:
+		from upande_ppe.ppe_management.serials import validate_unit_picks
+
+		validate_unit_picks(doc)
 
 
 def stock_entry_before_submit(doc, method=None):
@@ -859,6 +870,7 @@ def return_line(company, outcome, r, return_rate="Zero", posting_date=None, defa
 		"ppe_assignment": h.parent,
 		"ppe_assignment_item": h.name,
 		"ppe_inspection": r.get("ppe_inspection"),
+		"ppe_serial_nos": r.get("serial_nos"),
 	}
 
 
@@ -977,10 +989,26 @@ def apply_returns(reference, se, outcome, batch):
 
 
 def _apply_returns(reference, se, outcome, batch):
+	from upande_ppe.ppe_management.serials import move_returned_part, parse, picking
+
+	# The units each line names (filled in, or checked, when the entry was validated)
+	named = {}
+	for d in se.items:
+		if d.get("ppe_assignment_item"):
+			named.setdefault(d.ppe_assignment_item, []).extend(parse(d.get("ppe_serial_nos")))
 	for r in batch:
 		h = get_holding(r["ppe_assignment_item"])
 		returned = flt(h.returned_qty) + flt(r["qty"])
+		closed_as = "Returned to Stock" if outcome == "Return to Store" else "Returned"
 		if returned < flt(h.issued_qty):
+			move_returned_part(
+				h.name,
+				closed_as,
+				reference,
+				named.get(h.name),
+				_("Returned to store") if outcome == "Return to Store" else _("Collected for disposal"),
+				r.get("remarks"),
+			)
 			# Part back: the rest stays with the employee, the holding stays open
 			frappe.db.set_value("PPE Assignment Item", h.name, "returned_qty", returned, update_modified=False)
 			log_event(
@@ -1002,14 +1030,15 @@ def _apply_returns(reference, se, outcome, batch):
 				),
 			)
 			continue
-		set_holding_status(
-			r["ppe_assignment_item"],
-			"Returned to Stock" if outcome == "Return to Store" else "Returned",
-			reference=reference,
-			event=_("Returned to store") if outcome == "Return to Store" else _("Collected for disposal"),
-			remarks=r.get("remarks"),
-			values={"returned_qty": returned},
-		)
+		with picking({h.name: named.get(h.name)}):
+			set_holding_status(
+				r["ppe_assignment_item"],
+				closed_as,
+				reference=reference,
+				event=_("Returned to store") if outcome == "Return to Store" else _("Collected for disposal"),
+				remarks=r.get("remarks"),
+				values={"returned_qty": returned},
+			)
 		# The replacement line(s) for this item now show the old one as collected
 		for new_row in frappe.get_all(
 			"PPE Assignment Item", filters={"replaces": h.name, "docstatus": 1}, pluck="name"

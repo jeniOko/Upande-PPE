@@ -354,8 +354,19 @@ doctype(
 	[
 		link("item_code", "Item", reqd=1, in_list_view=1, columns=2),
 		fetched("item_name", "item_code.item_name", in_list_view=1, columns=2),
+		f(
+			"size",
+			"Data",
+			"Size",
+			in_list_view=1,
+			columns=1,
+			allow_on_submit=1,
+			read_only_depends_on="eval:doc.variant_of || doc.template_item || parent.docstatus > 0",
+			description="Sized items (variants): set from the item; use Choose Sizes to pick it. Other items: type the size if it matters, e.g. 42 or XL",
+		),
+		fetched("variant_of", "item_code.variant_of", "Link", options="Item", hidden=1),
 		fetched("item_group", "item_code.item_group", "Link", options="Item Group"),
-		link("template_item", "Item", "Kit Item (Template)", read_only=1, description="Pick a size variant of this template"),
+		link("template_item", "Item", "Kit Item (Template)", read_only=1, description="The sized item this line is one size of"),
 		link("alternative_for", "Item", "Alternative For", read_only=1, allow_on_submit=1, description="The kit item this line is issued instead of"),
 		f(
 			"disposable",
@@ -385,7 +396,7 @@ doctype(
 			read_only=1,
 			allow_on_submit=1,
 			in_list_view=1,
-			columns=2,
+			columns=1,
 			no_copy=1,
 			search_index=1,
 		),
@@ -439,6 +450,15 @@ doctype(
 			description="Opening entries: when it was actually issued; sets the expiry date",
 		),
 		ro("expiry_date", "Date", in_list_view=1, columns=1, no_copy=1, allow_on_submit=1),
+		f(
+			"serial_nos",
+			"Small Text",
+			"Serial Nos",
+			no_copy=1,
+			allow_on_submit=1,
+			read_only_depends_on="eval:parent.is_opening!='Yes' || parent.docstatus > 0",
+			description="One per line, optional. Filled from the PPE Issue; on opening entries, type the numbers on the units the employee already has",
+		),
 		col("cb_issue"),
 		link("stock_entry", "Stock Entry", "Issue Stock Entry", read_only=1, no_copy=1, allow_on_submit=1),
 		link("next_inspection", "PPE Inspection", "Next Inspection", read_only=1, no_copy=1, allow_on_submit=1),
@@ -469,14 +489,28 @@ doctype(
 doctype(
 	"PPE Inspection Holding",
 	[
+		link(
+			"item_code",
+			"Item",
+			reqd=1,
+			in_list_view=1,
+			columns=2,
+			description="One of the PPE items the employee holds now",
+		),
+		fetched("item_name", "item_code.item_name"),
 		link("ppe_assignment", "PPE Assignment", read_only=1),
 		ro("ppe_assignment_item", "Data", "Holding Row", hidden=1),
-		link("item_code", "Item", read_only=1),
-		fetched("item_name", "item_code.item_name", in_list_view=1, columns=2),
 		ro("qty", "Float", "Qty", in_list_view=1, columns=1),
 		ro("issue_date", "Date"),
 		ro("expiry_date", "Date"),
 		ro("holding_status", "Data", "Status Before Inspection"),
+		f(
+			"serial_nos",
+			"Small Text",
+			"Serial Nos",
+			no_copy=1,
+			description="Optional: which unit(s) were inspected, one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+		),
 		col("cb1"),
 		select(
 			"condition",
@@ -526,6 +560,13 @@ doctype(
 		link("item_code", "Item", read_only=1, in_list_view=1, columns=2),
 		fetched("item_name", "item_code.item_name"),
 		ro("qty", "Float", "Qty", in_list_view=1, columns=1),
+		f(
+			"serial_nos",
+			"Small Text",
+			"Serial Nos",
+			no_copy=1,
+			description="Optional: which unit(s), one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+		),
 		link("warehouse", "Warehouse", read_only=1, in_list_view=1, columns=2),
 		link("collection_stock_entry", "Stock Entry", read_only=1),
 		ro("collection_detail", "Data", hidden=1),
@@ -536,10 +577,20 @@ doctype(
 doctype(
 	"Bulk PPE Assignment Item",
 	[
-		link("employee", "Employee", reqd=1, in_list_view=1, columns=2),
+		link("employee", "Employee", reqd=1, in_list_view=1, columns=1),
 		fetched("employee_name", "employee.employee_name", in_list_view=1, columns=2),
 		link("item_code", "Item", reqd=1, in_list_view=1, columns=2),
 		fetched("item_name", "item_code.item_name"),
+		f(
+			"size",
+			"Data",
+			"Size",
+			in_list_view=1,
+			columns=1,
+			read_only_depends_on="eval:doc.variant_of || doc.template_item || parent.docstatus > 0",
+			description="Sized items (variants): set from the item; use Choose Sizes to pick it. Other items: type the size if it matters, e.g. 42 or XL",
+		),
+		fetched("variant_of", "item_code.variant_of", "Link", options="Item", hidden=1),
 		f("qty", "Float", "Qty", reqd=1, default="1", in_list_view=1, columns=1),
 		f(
 			"issue_date",
@@ -556,9 +607,16 @@ doctype(
 			depends_on="eval:parent.is_opening=='Yes'",
 			description="Opening entries: the value per unit when it was issued, for cost reports",
 		),
+		f(
+			"serial_nos",
+			"Small Text",
+			"Serial Nos",
+			depends_on="eval:parent.is_opening=='Yes'",
+			description="Opening entries, optional: the numbers on the units this employee already has, one per line",
+		),
 		select("requirement", ["Optional", "Mandatory"], default="Optional"),
 		f("lifespan_years", "Float", "Lifespan (Years)", precision="2"),
-		link("template_item", "Item", "Kit Item (Template)", read_only=1),
+		link("template_item", "Item", "Kit Item (Template)", read_only=1, description="The sized item this line is one size of"),
 		link("warehouse", "Warehouse", description="Leave blank to use the bulk's Issue Warehouse"),
 		col("cb1"),
 		f("replacement_reason", "Autocomplete", in_list_view=1, columns=1, depends_on="eval:parent.is_opening!='Yes'"),
@@ -588,11 +646,18 @@ doctype(
 	[
 		link("employee", "Employee", reqd=1, in_list_view=1, columns=2),
 		fetched("employee_name", "employee.employee_name", in_list_view=1, columns=2),
-		link("ppe_assignment", "PPE Assignment", reqd=1, read_only=1),
+		link("item_code", "Item", reqd=1, in_list_view=1, columns=2, description="One of the PPE items the employee holds and is using"),
+		link("ppe_assignment", "PPE Assignment", read_only=1),
 		ro("ppe_assignment_item", "Data", "Holding Row", hidden=1),
-		link("item_code", "Item", read_only=1, in_list_view=1, columns=2),
 		fetched("item_name", "item_code.item_name"),
 		f("qty", "Float", "Qty", default="1", read_only=1),
+		f(
+			"serial_nos",
+			"Small Text",
+			"Serial Nos",
+			no_copy=1,
+			description="Optional: which unit(s), one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+		),
 		f("bag_tag_no", "Data", "Bag / Tag No.", in_list_view=1, columns=1),
 		col("cb1"),
 		select("line_status", CLEANING_LINE_STATUSES, default="Collected", read_only=1, allow_on_submit=1, in_list_view=1, columns=2, no_copy=1),
@@ -635,16 +700,23 @@ REPAIR_LINE_STATUSES = ["Sent for Repair", "In Repair", "Repaired", "Beyond Repa
 doctype(
 	"PPE Repair Item",
 	[
-		link("item_code", "Item", read_only=1, in_list_view=1, columns=2),
-		fetched("item_name", "item_code.item_name", in_list_view=1, columns=2),
+		link("item_code", "Item", reqd=1, in_list_view=1, columns=2, description="One of the PPE items the employee holds"),
+		fetched("item_name", "item_code.item_name"),
 		link("employee", "Employee", read_only=1, hidden=1, description="Always the repair's employee"),
 		fetched("employee_name", "employee.employee_name", hidden=1),
-		link("ppe_assignment", "PPE Assignment", reqd=1, read_only=1, in_list_view=1, columns=2),
+		link("ppe_assignment", "PPE Assignment", read_only=1),
 		ro("ppe_assignment_item", "Data", "Holding Row", hidden=1),
 		f("qty", "Float", "Qty", default="1", read_only=1),
-		f("reason", "Autocomplete", "Reason", reqd=1),
+		f(
+			"serial_nos",
+			"Small Text",
+			"Serial Nos",
+			no_copy=1,
+			description="Optional: which unit(s), one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+		),
+		f("reason", "Autocomplete", "Reason", reqd=1, in_list_view=1, columns=2),
 		f("applicable_to_cost_recovery", "Check"),
-		f("fault_description", "Small Text", reqd=1),
+		f("fault_description", "Small Text", reqd=1, in_list_view=1, columns=3),
 		f("photo_before", "Attach Image"),
 		col("cb1"),
 		select("source", ["Manual", "Inspection", "Cleaning"], default="Manual", read_only=1),
@@ -697,6 +769,7 @@ doctype(
 		fetched("item_name", "item_code.item_name"),
 		ro("qty", "Float", "Qty", in_list_view=1, columns=1),
 		ro("returned_qty", "Float", "Returned Qty", allow_on_submit=1, no_copy=1, in_list_view=1, columns=1, description="Handed back so far, over one or more receipts"),
+		ro("serial_nos", "Small Text", "Serial Nos", allow_on_submit=1, no_copy=1, description="The serial numbers on this holding that are still out"),
 		ro("issue_date", "Date"),
 		ro("expiry_date", "Date"),
 		ro("issue_value", "Currency", options="Company:company:default_currency"),
@@ -1114,10 +1187,11 @@ doctype(
 		),
 		select(
 			"cover_for",
-			["Employee", "Visitor"],
+			["", "Employee", "Visitor"],
 			"Cover For",
-			default="Employee",
 			depends_on="eval:doc.assignment_type=='Temporary Cover'",
+			mandatory_depends_on="eval:doc.assignment_type=='Temporary Cover'",
+			description="Who the cover is for: one of your employees, or a visitor",
 		),
 		link(
 			"employee",
@@ -1194,7 +1268,7 @@ doctype(
 			in_standard_filter=1,
 			ignore_user_permissions=1,
 			search_index=1,
-			description="From the Employee, else the first PPE Approver on their Department. Only they can approve or reject, then Submit.",
+			description="Choose from the PPE Approvers set on the Employee or their Department. Only they can approve or reject, then Submit. With Follow via Email, they are emailed once chosen and saved.",
 		),
 		ro("ppe_approver_name", "Data", "PPE Approver Name"),
 		col("cb_approval"),
@@ -1270,7 +1344,6 @@ doctype(
 			["No", "Yes"],
 			"Is Opening",
 			default="No",
-			set_only_once=1,
 			no_copy=1,
 			print_hide=1,
 			description="Yes: PPE the employee already had before this system. Recorded with its real issue dates; no approval, store request or stock issue.",
@@ -1368,15 +1441,22 @@ doctype(
 		fetched("employee_name", "employee.employee_name", in_list_view=1),
 		link("company", "Company", fetch_from="employee.company", read_only=1),
 		link(
+			"item_code",
+			"Item",
+			in_list_view=1,
+			in_standard_filter=1,
+			depends_on="eval:doc.inspection_type=='Scheduled Check'",
+			description="One of the PPE items the employee holds now",
+		),
+		link(
 			"ppe_assignment",
 			"PPE Assignment",
 			"PPE Assignment",
 			read_only=1,
 			depends_on="eval:doc.inspection_type=='Scheduled Check'",
-			description="Filled in from the item picked with Get Items From > PPE Assignment",
+			description="Filled in from the item picked",
 		),
 		f("ppe_assignment_item", "Data", "Holding Row", hidden=1),
-		link("item_code", "Item", read_only=1, in_list_view=1, in_standard_filter=1, depends_on="eval:doc.inspection_type=='Scheduled Check'"),
 		fetched("item_name", "item_code.item_name", depends_on="eval:doc.inspection_type=='Scheduled Check'"),
 		col("cb1"),
 		f(
@@ -1508,7 +1588,6 @@ doctype(
 			["No", "Yes"],
 			"Is Opening",
 			default="No",
-			set_only_once=1,
 			no_copy=1,
 			in_standard_filter=1,
 			description="Yes: PPE employees already had before this system. Each row needs the date it was issued. One opening assignment per employee is recorded straight away; no approval, store request or stock issue.",
@@ -1667,7 +1746,7 @@ doctype(
 			options="PPE Repair Item",
 			reqd=1,
 			allow_on_submit=1,
-			description="Use Add PPE to pick the employee's items; the assignment comes with each item.",
+			description="Add a row and pick the item, or use Get Items From > Employee's PPE. Only PPE the employee holds can be added; the assignment comes with each item.",
 		),
 		sec("materials_section", "Materials Used"),
 		f("materials", "Table", options="PPE Repair Material", allow_on_submit=1),
@@ -1789,6 +1868,101 @@ doctype(
 )
 
 
+# ── Serial numbers: one record per physical unit, when its number was recorded (optional).
+# Made and moved by the system from PPE Issue / opening lines and the PPE documents that
+# handle the unit; its own status and history, beside the holding line it belongs to.
+UNIT_STATUSES = [
+	"In Use",
+	"In Cleaning",
+	"In Repair",
+	"Due for Replacement",
+	"Expired",
+	"Replaced",
+	"Lost",
+	"Returned",
+	"Returned to Stock",
+	"Written Off",
+	"Disposed",
+	"Consumed",
+]
+
+doctype(
+	"PPE Serial No Event",
+	[
+		ro("timestamp", "Datetime", in_list_view=1, columns=2),
+		ro("event", "Data", in_list_view=1, columns=2),
+		ro("from_status", "Data", columns=1),
+		ro("to_status", "Data", in_list_view=1, columns=1),
+		link("reference_doctype", "DocType", "Reference Type", read_only=1),
+		f("reference_name", "Dynamic Link", "Reference", "reference_doctype", read_only=1, in_list_view=1, columns=2),
+		link("employee", "Employee", read_only=1),
+		ro("remarks", "Small Text", in_list_view=1, columns=2),
+	],
+	istable=1,
+)
+
+doctype(
+	"PPE Serial No",
+	[
+		ro("serial_no", "Data", "Serial No", reqd=1, in_list_view=1, in_standard_filter=1, search_index=1, bold=1),
+		link("item_code", "Item", read_only=1, reqd=1, in_list_view=1, in_standard_filter=1),
+		fetched("item_name", "item_code.item_name"),
+		select("status", UNIT_STATUSES, read_only=1, in_list_view=1, in_standard_filter=1),
+		link("company", "Company", read_only=1),
+		col("cb1"),
+		link("employee", "Employee", "Held By", read_only=1, in_list_view=1, in_standard_filter=1, search_index=1),
+		ro("employee_name", "Data", "Held By (Name)", in_list_view=1),
+		link("ppe_assignment", "PPE Assignment", read_only=1, in_standard_filter=1),
+		ro("ppe_assignment_item", "Data", "Holding Row", hidden=1, search_index=1),
+		ro("issue_date", "Date"),
+		ro("expiry_date", "Date"),
+		link("issued_by_doctype", "DocType", "Recorded From Type", read_only=1, hidden=1),
+		f("issued_by", "Dynamic Link", "Recorded From", "issued_by_doctype", read_only=1),
+		sec("history_section", "History"),
+		f("history", "Table", "History", "PPE Serial No Event", read_only=1),
+	],
+	autoname="hash",
+	in_create=1,
+	title_field="serial_no",
+	show_title_field_in_link=1,
+	search_fields="item_code,employee_name,status",
+	sort_field="modified",
+)
+
+
+# ── Employee sizes: one record per employee and size attribute (Shoe Size 42, Overall L).
+# Kits turn a sized item into the employee's size from these; sizes picked on requests are
+# recorded here. A plain list (not a table on Employee) so HR can import them in bulk.
+doctype(
+	"PPE Employee Size",
+	[
+		link("employee", "Employee", reqd=1, in_list_view=1, in_standard_filter=1, search_index=1, set_only_once=1),
+		fetched("employee_name", "employee.employee_name", in_list_view=1),
+		fetched("department", "employee.department", "Link", options="Department", in_standard_filter=1),
+		col("cb1"),
+		link(
+			"attribute",
+			"Item Attribute",
+			"Size Type",
+			reqd=1,
+			in_list_view=1,
+			in_standard_filter=1,
+			set_only_once=1,
+			description="The Item Attribute the PPE comes in sizes by, e.g. Shoe Size",
+		),
+		f("size", "Data", "Size", reqd=1, in_list_view=1, description="One of the attribute's values, e.g. 42 or XL"),
+		ro("updated_on", "Date", "Updated On", in_list_view=1),
+		sec("source_section", "Recorded From", collapsible=1),
+		link("reference_doctype", "DocType", "Reference Type", read_only=1),
+		f("reference_name", "Dynamic Link", "Reference", "reference_doctype", read_only=1, description="The request this size was picked on; blank when entered by hand"),
+	],
+	autoname="hash",
+	title_field="employee_name",
+	search_fields="employee_name,attribute,size",
+	sort_field="modified",
+)
+
+
 # ── who can do what, on ERPNext / HRMS standard roles ────────────────────────
 # Code checks permissions, never role names, so a client can give any role these
 # rights in Role Permission Manager. Approval is per request (shared with the PPE
@@ -1798,6 +1972,8 @@ PERMISSIONS = {
 	# Setup: HR runs the programme; the store sees what it needs
 	"PPE Settings": [perm("System Manager"), perm("HR Manager"), perm("HR User", "read"), perm("Stock Manager", "read")],
 	"PPE Kit": [perm("System Manager"), perm("HR Manager"), perm("HR User", "read"), perm("Stock User", "read")],
+	# Sizes: HR keeps them; the store may correct one at the counter
+	"PPE Employee Size": [perm("System Manager"), perm("HR Manager"), perm("HR User"), perm("Stock User", "write", delete=0)],
 	"PPE Inspection Template": [perm("System Manager"), perm("HR Manager"), perm("HR User", "write", delete=0)],
 	"PPE Cleaning Roster": [perm("System Manager"), perm("HR Manager"), perm("HR User", "write", delete=0), perm("Stock User", "read")],
 	# Requests: HR raises them; the PPE Approver decides (shared per request); the store issues
@@ -1830,6 +2006,14 @@ PERMISSIONS = {
 		perm("HR Manager", submittable=True),
 		perm("HR User", "submit", delete=0),
 		perm("Stock User", "read", write=1),
+	],
+	# Kept by the system; everyone who works with PPE can look a unit up
+	"PPE Serial No": [
+		dict(READ, role="System Manager"),
+		dict(READ, role="HR Manager"),
+		dict(READ, role="HR User"),
+		dict(READ, role="Stock Manager"),
+		dict(READ, role="Stock User"),
 	],
 	# Read-only record
 	"PPE Audit Log": [

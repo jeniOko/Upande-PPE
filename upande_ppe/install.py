@@ -164,6 +164,17 @@ def get_custom_fields():
 				"insert_after": "ppe_document",
 				"read_only": 1,
 			},
+			# Free text, not ERPNext serials: stock stays unserialized, the PPE app follows each unit
+			{
+				"fieldname": "ppe_serial_nos",
+				"fieldtype": "Small Text",
+				"label": "PPE Serial Nos",
+				"insert_after": "ppe_inspection",
+				"depends_on": "eval:doc.ppe_assignment_item && ['PPE Issue', 'PPE Return', 'PPE Disposal Collection'].includes(parent.stock_entry_type)",
+				"read_only_depends_on": "eval:parent.docstatus > 0",
+				"description": "Optional, one per line. On an issue: the numbers on the units handed over. On a return or collection: which units came back, when only some did",
+				"no_copy": 1,
+			},
 		],
 	}
 

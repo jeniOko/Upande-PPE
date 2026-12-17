@@ -351,6 +351,22 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
+   "label": "PPE Employee Size",
+   "link_to": "PPE Employee Size",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "child": 1,
+   "collapsible": 0,
+   "hidden": 0,
+   "icon": "",
+   "indent": 0,
+   "is_default_module": 0,
+   "keep_closed": 0,
    "label": "PPE Inspection Template",
    "link_to": "PPE Inspection Template",
    "link_type": "DocType",
@@ -391,7 +407,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-02 19:11:24.605641",
+ "modified": "2026-12-16 15:48:09.300831",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Management",

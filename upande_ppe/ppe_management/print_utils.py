@@ -38,22 +38,16 @@ def get_ppe_card_items(employee):
 			)
 		)
 	for r in rows:
-		r.size = get_size_label(r.item_code)
+		r.size = r.get("size") or get_size_label(r.item_code)
 		r.next_inspection = next_due.get(r.next_inspection)
 	return rows
 
 
 def get_size_label(item_code):
 	"""Attribute values of a variant, e.g. "42" or "XL"; blank for plain items."""
-	if not item_code or not frappe.get_cached_value("Item", item_code, "variant_of"):
-		return ""
-	values = frappe.get_all(
-		"Item Variant Attribute",
-		filters={"parent": item_code, "parenttype": "Item"},
-		pluck="attribute_value",
-		order_by="idx",
-	)
-	return " / ".join(v for v in values if v)
+	from upande_ppe.ppe_management.sizes import size_label
+
+	return size_label(item_code)
 
 
 def get_charge_lines(doc):

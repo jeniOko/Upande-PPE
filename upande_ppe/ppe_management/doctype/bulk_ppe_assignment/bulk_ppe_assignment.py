@@ -11,7 +11,7 @@ from frappe.utils import cint, flt, get_link_to_form, getdate, strip_html
 
 from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_kit_lines as get_merged_kit_lines
 from upande_ppe.ppe_management.doctype.ppe_kit.ppe_kit import get_matching_kits
-from upande_ppe.ppe_management.utils import drop_blank_rows
+from upande_ppe.ppe_management.utils import drop_blank_rows, item_label
 from upande_ppe.ppe_management.utils import (
 	clear_for_amendment,
 	dimension_values,
@@ -38,6 +38,7 @@ class BulkPPEAssignment(Document):
 		if not self.issue_warehouse:
 			self.issue_warehouse = get_company_defaults(self.company).get("issue_warehouse")
 		self.validate_items()
+		self.set_sizes()
 		self.validate_opening()
 		self.set_totals()
 		if self.docstatus == 0:
@@ -96,6 +97,9 @@ class BulkPPEAssignment(Document):
 			if getdate(d.issue_date) > getdate(self.posting_date):
 				frappe.throw(_("Row {0}: the issue date cannot be after the Posting Date.").format(d.idx))
 			validate_after_joining(d.employee, d.issue_date, "Issue Date", _("Row {0}").format(d.idx))
+		from upande_ppe.ppe_management.serials import validate_bulk_opening_serials
+
+		validate_bulk_opening_serials(self)
 		# One opening entry per employee: what they held before go-live is recorded once
 		existing = frappe.get_all(
 			"PPE Assignment",
@@ -113,19 +117,27 @@ class BulkPPEAssignment(Document):
 			)
 
 	def set_totals(self):
+		# Rows the Get buttons add show their item name before the first save
+		for d in self.items:
+			if d.item_code and not d.item_name:
+				d.item_name = frappe.get_cached_value("Item", d.item_code, "item_name")
 		self.total_employees = len({d.employee for d in self.items})
 		self.total_qty = sum(flt(d.qty) for d in self.items)
 
 	def before_submit(self):
 		self.validate_opening()
-		# Kit lines for sized items arrive as the template; the size must be picked per row
+		# Sized lines with no size on record for the employee wait on their template
 		unsized = [
-			_("Row {0}: {1} ({2})").format(d.idx, d.item_code, d.employee_name or d.employee)
+			_("Row {0}: {1} ({2})").format(d.idx, item_label(d.item_code), d.employee_name or d.employee)
 			for d in self.items
 			if frappe.get_cached_value("Item", d.item_code, "has_variants")
 		]
 		if unsized:
-			frappe.throw(_("Pick the size for:") + "<br>" + "<br>".join(unsized), title=_("Size Required"))
+			frappe.throw(
+				_("Pick the size for:") + "<br>" + "<br>".join(unsized[:30]) + ("<br>…" if len(unsized) > 30 else "")
+				+ "<br><br>" + _("Use Choose Sizes above the table."),
+				title=_("Size Required"),
+			)
 
 	def on_submit(self):
 		self.db_set("status", "In Progress")
@@ -189,6 +201,21 @@ class BulkPPEAssignment(Document):
 
 	# ── fillers ──────────────────────────────────────────────────────────────
 
+	def set_sizes(self):
+		"""Sized lines still on their template take each employee's recorded size, where known."""
+		from upande_ppe.ppe_management.sizes import fill_sizes, is_template, line_size
+
+		if self.docstatus == 0:
+			by_employee = {}
+			for d in self.items:
+				if is_template(d.item_code):
+					d.template_item = d.template_item or d.item_code
+					by_employee.setdefault(d.employee, []).append(d)
+			for employee, rows in by_employee.items():
+				fill_sizes(employee, rows)
+		for d in self.items:
+			d.size = line_size(d.item_code, d.size)
+
 	def existing_employees(self):
 		return {d.employee for d in self.items}
 
@@ -231,17 +258,23 @@ class BulkPPEAssignment(Document):
 				"Employee", filters={"name": ["in", employees or [""]]}, fields=["name", "employee_name"], as_list=True
 			)
 		)
+		from upande_ppe.ppe_management.sizes import fill_sizes, is_template
+
+		template = item_code if is_template(item_code) else None
 		for employee in employees:
-			self.append(
+			row = self.append(
 				"items",
 				{
 					"employee": employee,
 					"employee_name": names.get(employee),
 					"item_code": item_code,
+					"template_item": template,
 					"qty": flt(qty) or 1,
 					"replacement_reason": replacement_reason,
 				},
 			)
+			if template:
+				fill_sizes(employee, [row])
 		self.set_totals()
 		return len(employees)
 
@@ -382,6 +415,7 @@ def build_assignment(bulk, employee, rows):
 			"items",
 			{
 				"item_code": d.item_code,
+				"size": d.size,
 				"template_item": d.template_item,
 				"warehouse": d.warehouse or bulk.issue_warehouse,
 				"qty": d.qty,
@@ -395,6 +429,7 @@ def build_assignment(bulk, employee, rows):
 				"disposable": d.get("disposable") or 0,
 				"issue_date": d.issue_date if a.is_opening == "Yes" else None,
 				"rate": flt(d.rate) if a.is_opening == "Yes" else 0,
+				"serial_nos": d.get("serial_nos") if a.is_opening == "Yes" else None,
 			},
 		)
 	# The batch was approved once, by whoever submitted (or retries) it

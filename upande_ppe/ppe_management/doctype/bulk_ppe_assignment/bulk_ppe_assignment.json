@@ -70,7 +70,6 @@
    "label": "Is Opening",
    "no_copy": 1,
    "options": "No\nYes",
-   "set_only_once": 1,
    "show_description_on_click": 1
   },
   {
@@ -215,7 +214,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-01 23:32:25.498629",
+ "modified": "2026-12-17 20:32:53.042724",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "Bulk PPE Assignment",

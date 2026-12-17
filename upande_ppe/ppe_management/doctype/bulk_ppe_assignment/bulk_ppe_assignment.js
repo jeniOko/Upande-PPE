@@ -51,6 +51,7 @@ frappe.ui.form.on("Bulk PPE Assignment", {
 		upande_ppe.setup_reason_field(frm, "replacement_reason", "items");
 		frm.events.render_summary(frm);
 		frm.events.add_buttons(frm);
+		frm.events.size_button(frm);
 		if (frm.doc.is_opening === "Yes" && frm.doc.docstatus === 0) {
 			frm.set_intro(
 				__("Opening entry: PPE employees already had before this system. Enter the date each row was issued (Set Issue Date fills many at once). Each employee gets one opening assignment."),
@@ -161,13 +162,26 @@ frappe.ui.form.on("Bulk PPE Assignment", {
 		);
 	},
 
+	// "Choose Sizes" over the table: one picker for every employee's sized lines
+	size_button(frm) {
+		upande_ppe.sizes.add_button(frm, "items", { employee_field: "employee" });
+	},
+
 	fill(frm, method) {
 		if (!frm.doc.company) return frappe.msgprint(__("Set the Company first."));
 		frm.call({ doc: frm.doc, method, freeze: true }).then((r) => {
 			frm.refresh_fields();
 			frm.events.render_summary(frm);
+			frm.events.size_button(frm);
 			frm.dirty();
 			frappe.show_alert({ message: __("{0} rows added", [r.message || 0]), indicator: r.message ? "green" : "orange" });
+			const missing = upande_ppe.sizes.sized_rows(frm, "items", true).length;
+			if (missing) {
+				frappe.show_alert({
+					message: __("{0} lines need a size not on record for the employee: use Choose Sizes", [missing]),
+					indicator: "orange",
+				}, 8);
+			}
 		});
 	},
 
@@ -194,7 +208,8 @@ frappe.ui.form.on("Bulk PPE Assignment", {
 					label: __("Item"),
 					options: "Item",
 					reqd: 1,
-					get_query: () => ({ query: "upande_ppe.ppe_management.utils.ppe_item_query" }),
+					get_query: () => ({ query: "upande_ppe.ppe_management.utils.ppe_item_query", filters: { pick: 1 } }),
+					description: __("A sized item takes each employee's size where it is on record; the rest are picked with Choose Sizes."),
 				},
 				{ fieldtype: "Float", fieldname: "qty", label: __("Qty"), default: 1, reqd: 1 },
 				{
@@ -213,10 +228,24 @@ frappe.ui.form.on("Bulk PPE Assignment", {
 						d.hide();
 						frm.refresh_fields();
 						frm.events.render_summary(frm);
+						frm.events.size_button(frm);
 						frm.dirty();
 					});
 			},
 		});
 		d.show();
+	},
+});
+
+frappe.ui.form.on("Bulk PPE Assignment Item", {
+	item_code(frm, cdt, cdn) {
+		if (frm.doc.docstatus !== 0) return;
+		upande_ppe.sizes
+			.on_item_change(frm, cdt, cdn, { employee_field: "employee" })
+			?.then(() => frm.events.size_button(frm));
+	},
+
+	items_remove(frm) {
+		frm.events.size_button(frm);
 	},
 });

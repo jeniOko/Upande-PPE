@@ -241,3 +241,71 @@ body.ppe-setup-guide #driver-highlighted-element-stage {
 	outline: 2px solid var(--green-300, #86efac);
 	outline-offset: 2px;
 }
+
+/* Choose Sizes dialog: one block per sized item, a row of size buttons per line */
+.ppe-sizes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--margin-md);
+	margin-bottom: var(--margin-md);
+	max-height: 60vh;
+	overflow-y: auto;
+}
+.ppe-size-item {
+	font-weight: 600;
+	margin-bottom: var(--margin-xs);
+}
+.ppe-size-all {
+	margin-bottom: var(--margin-xs);
+}
+.ppe-size-line {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--padding-sm);
+	padding: var(--padding-xs) 0;
+	border-top: 1px solid var(--border-color);
+}
+.ppe-size-who {
+	min-width: 140px;
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+}
+.ppe-size-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--padding-xs);
+}
+.ppe-size-chip {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 52px;
+	padding: 4px 10px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--fg-color);
+	color: var(--text-color);
+	line-height: 1.2;
+	cursor: pointer;
+}
+.ppe-size-chip:hover {
+	border-color: var(--gray-500);
+}
+.ppe-size-chip.selected {
+	border-color: var(--primary);
+	background: var(--primary);
+	color: var(--white);
+}
+.ppe-size-chip.no-stock:not(.selected) {
+	color: var(--text-light);
+	border-style: dashed;
+}
+.ppe-size-value {
+	font-weight: 600;
+	font-size: var(--text-md);
+}
+.ppe-size-stock {
+	font-size: var(--text-2xs, 10px);
+	opacity: 0.8;
+}

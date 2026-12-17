@@ -13,6 +13,7 @@
   "ppe_assignment",
   "ppe_assignment_item",
   "qty",
+  "serial_nos",
   "reason",
   "applicable_to_cost_recovery",
   "fault_description",
@@ -43,19 +44,19 @@
  "fields": [
   {
    "columns": 2,
+   "description": "One of the PPE items the employee holds",
    "fieldname": "item_code",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Item Code",
    "options": "Item",
-   "read_only": 1
+   "reqd": 1,
+   "show_description_on_click": 1
   },
   {
-   "columns": 2,
    "fetch_from": "item_code.item_name",
    "fieldname": "item_name",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "label": "Item Name",
    "read_only": 1
   },
@@ -78,14 +79,11 @@
    "read_only": 1
   },
   {
-   "columns": 2,
    "fieldname": "ppe_assignment",
    "fieldtype": "Link",
-   "in_list_view": 1,
    "label": "Ppe Assignment",
    "options": "PPE Assignment",
-   "read_only": 1,
-   "reqd": 1
+   "read_only": 1
   },
   {
    "fieldname": "ppe_assignment_item",
@@ -102,8 +100,18 @@
    "read_only": 1
   },
   {
+   "description": "Optional: which unit(s), one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+   "fieldname": "serial_nos",
+   "fieldtype": "Small Text",
+   "label": "Serial Nos",
+   "no_copy": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "columns": 2,
    "fieldname": "reason",
    "fieldtype": "Autocomplete",
+   "in_list_view": 1,
    "label": "Reason",
    "reqd": 1
   },
@@ -113,8 +121,10 @@
    "label": "Applicable To Cost Recovery"
   },
   {
+   "columns": 3,
    "fieldname": "fault_description",
    "fieldtype": "Small Text",
+   "in_list_view": 1,
    "label": "Fault Description",
    "reqd": 1
   },
@@ -296,7 +306,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-02 18:11:59.963100",
+ "modified": "2026-12-17 21:37:57.421194",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Repair Item",

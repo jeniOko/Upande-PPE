@@ -130,6 +130,15 @@ doc_events = {
 	},
 }
 
+# Serial numbers: lines that name which units they handle are checked against the holding
+for _ppe_doctype in ("PPE Cleaning", "PPE Repair", "PPE Disposal", "PPE Inspection"):
+	doc_events.setdefault(_ppe_doctype, {})["validate"] = "upande_ppe.ppe_management.serials.validate_unit_picks"
+doc_events["PPE Inspection"]["on_submit"] = "upande_ppe.ppe_management.serials.log_inspection"
+doc_events["PPE Exit Clearance"] = {
+	"validate": "upande_ppe.ppe_management.serials.exit_lines",
+	"before_update_after_submit": "upande_ppe.ppe_management.serials.exit_lines",
+}
+
 # Scheduled Tasks
 # ---------------
 
@@ -147,7 +156,7 @@ has_permission = {
 }
 
 # The audit log stays when the documents it describes are deleted
-ignore_links_on_delete = ["PPE Audit Log"]
+ignore_links_on_delete = ["PPE Audit Log", "PPE Serial No", "PPE Serial No Event"]
 
 # Deleting a PPE document first drops the references other documents keep to it (so documents
 # that point at each other can both be deleted once cancelled)

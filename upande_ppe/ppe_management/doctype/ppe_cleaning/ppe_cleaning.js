@@ -18,6 +18,13 @@ frappe.ui.form.on("PPE Cleaning", {
 	setup(frm) {
 		frm.set_query("cleaner", () => ({ filters: { status: "Active", company: frm.doc.company } }));
 		frm.set_query("item_code", upande_ppe.ppe_item_filter_query);
+		// A line is filled in as on any form: the employee, then one of the PPE items they are using
+		frm.set_query("employee", "items", () => ({ filters: { status: "Active", company: frm.doc.company } }));
+		frm.set_query(
+			"item_code",
+			"items",
+			upande_ppe.held_items.query(frm, { employee: (row) => row.employee, statuses: ["In Use"], table: "items" })
+		);
 		frm.set_query("purchase_invoice", () => ({
 			filters: { supplier: frm.doc.service_provider, company: frm.doc.company, docstatus: 1 },
 		}));
@@ -39,6 +46,44 @@ frappe.ui.form.on("PPE Cleaning", {
 			frm.dirty();
 			frappe.show_alert({ message: __("{0} holdings added", [r.message || 0]), indicator: "green" });
 		});
+	},
+
+	// Nothing to pick for this employee: say why, rather than leave an empty list
+	explain_empty_items(frm, row) {
+		frappe
+			.xcall("upande_ppe.ppe_management.utils.held_items_summary", {
+				employee: row.employee,
+				statuses: ["In Use"],
+				doctype: frm.doctype,
+				docname: frm.is_new() ? null : frm.doc.name,
+			})
+			.then((r) => {
+				if (r.available) return;
+				const who = frappe.utils.escape_html(row.employee_name || row.employee);
+				if (!r.held) {
+					return frappe.msgprint({
+						title: __("Nothing to Collect"),
+						indicator: "orange",
+						message: __("Row {0}: {1} has no PPE In Use.", [row.idx, who]),
+					});
+				}
+				const docs = [...new Set(r.on_docs.map((d) => d.parent))];
+				frappe.msgprint({
+					title: __("Already Out for Cleaning"),
+					indicator: "orange",
+					message:
+						__("Row {0}: everything {1} is using is already on an open PPE Cleaning:", [row.idx, who]) +
+						"<br>" +
+						docs
+							.map(
+								(name) =>
+									`${frappe.utils.get_form_link(frm.doctype, name, true)}: ${frappe.utils.escape_html(
+										r.on_docs.filter((d) => d.parent === name).map((d) => d.item_code).join(", ")
+									)}`
+							)
+							.join("<br>"),
+				});
+			});
 	},
 
 	render_summary(frm) {
@@ -191,5 +236,46 @@ frappe.ui.form.on("PPE Cleaning", {
 					.then((insp) => frappe.set_route("Form", "PPE Inspection", insp));
 			},
 		});
+	},
+});
+
+frappe.ui.form.on("PPE Cleaning Item", {
+	employee(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (row.ppe_assignment_item && row.__employee !== row.employee) {
+			Object.assign(row, { item_code: "", item_name: "", ppe_assignment: "", ppe_assignment_item: "" });
+			frm.refresh_field("items");
+		}
+		row.__employee = row.employee;
+		if (row.employee) frm.events.explain_empty_items(frm, row);
+	},
+
+	// The item picked: which of the employee's holdings it is
+	item_code(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (!row.item_code) {
+			Object.assign(row, { ppe_assignment: "", ppe_assignment_item: "" });
+			return frm.refresh_field("items");
+		}
+		if (row.__from_holding === row.item_code) return;
+		if (!row.employee) {
+			frappe.show_alert({ message: __("Row {0}: pick the employee first.", [row.idx]), indicator: "orange" });
+			return frappe.model.set_value(cdt, cdn, "item_code", "");
+		}
+		const others = (frm.doc.items || []).filter((d) => d.name !== cdn).map((d) => d.ppe_assignment_item).filter(Boolean);
+		upande_ppe.held_items
+			.pick({ frm, employee: row.employee, employee_name: row.employee_name, item_code: row.item_code, statuses: ["In Use"], exclude: others })
+			.then((h) => {
+				if (!h) return frappe.model.set_value(cdt, cdn, "item_code", "");
+				row.__from_holding = h.item_code;
+				row.__employee = row.employee;
+				Object.assign(row, {
+					ppe_assignment: h.ppe_assignment,
+					ppe_assignment_item: h.ppe_assignment_item,
+					item_name: h.item_name,
+					qty: h.qty,
+				});
+				frm.refresh_field("items");
+			});
 	},
 });

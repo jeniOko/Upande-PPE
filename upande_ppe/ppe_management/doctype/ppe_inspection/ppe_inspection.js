@@ -7,6 +7,8 @@ const CRITICAL_DEFECTS = ["Damaged"];
 const OUTCOME_COLORS = { Draft: "red", "Fit for Use": "green", "Fit – Monitor": "orange", "Unfit – Replace": "red", Cancelled: "gray" };
 const CONDITION_COLORS = { Good: "green", "Worn Out": "orange", Damaged: "red", "Not Applicable": "gray", "Not Presented": "red" };
 const STANDARD = "Standard Check";
+// Holdings an inspection can be done on
+const INSPECTABLE = ["In Use", "Due for Replacement", "Expired"];
 
 // Standard Check: what the inspector would usually do for each condition (they can change it)
 const SUGGESTED_ACTION = { Good: "None", "Worn Out": "None", Damaged: "Replace", "Not Presented": "Replace" };
@@ -75,7 +77,11 @@ frappe.ui.form.on("PPE Inspection", {
 		frm.set_query("ppe_assignment", () => ({ filters: { employee: frm.doc.employee, docstatus: 1 } }));
 		frm.set_query("inspection_template", () => ({ filters: { disabled: 0 } }));
 		frm.get_field("checkpoints").grid.cannot_add_rows = true;
-		frm.get_field("holdings").grid.cannot_add_rows = true;
+		// Items are picked as on any form: only the PPE the employee holds is offered
+		const held = (table) =>
+			upande_ppe.held_items.query(frm, { employee: () => frm.doc.employee, statuses: INSPECTABLE, table });
+		frm.set_query("item_code", held());
+		frm.set_query("item_code", "holdings", held("holdings"));
 	},
 
 	onload(frm) {
@@ -133,7 +139,7 @@ frappe.ui.form.on("PPE Inspection", {
 			frm.add_custom_button(__("PPE Assignment"), () => frm.events.get_items(frm), __("Get Items From"));
 		}
 		if (!standard && doc.docstatus === 0 && doc.employee && !doc.ppe_assignment_item) {
-			frm.set_intro(__("Use Get Items From > PPE Assignment to pick the item to inspect."), "blue");
+			frm.set_intro(__("Pick the Item to inspect (Get Items From > PPE Assignment schedules several at once)."), "blue");
 		}
 		if (doc.docstatus !== 1) return;
 
@@ -289,31 +295,55 @@ frappe.ui.form.on("PPE Inspection", {
 
 	employee(frm) {
 		frm.set_value({ ppe_assignment: "", ppe_assignment_item: "", item_code: "" });
-		if (frm.doc.inspection_type === STANDARD) frm.events.load_employee_ppe(frm);
+		if (frm.doc.inspection_type === STANDARD) frm.events.load_employee_ppe(frm, true);
 	},
 
 	inspection_type(frm) {
 		frm.clear_table("holdings");
 		frm.clear_table("checkpoints");
 		frm.refresh();  // redraws the toolbar too: Get Items From belongs to a Scheduled Check
-		if (frm.doc.employee && frm.doc.inspection_type === STANDARD) frm.events.load_employee_ppe(frm);
+		if (frm.doc.employee && frm.doc.inspection_type === STANDARD) frm.events.load_employee_ppe(frm, true);
 	},
 
 	get_holdings(frm) {
 		frm.events.load_employee_ppe(frm);
 	},
 
-	load_employee_ppe(frm) {
+	// Everything the employee holds, added to what is listed (rows already checked are kept)
+	load_employee_ppe(frm, replace) {
 		if (!frm.doc.employee) return frappe.msgprint(__("Select the employee first."));
 		frappe.xcall(`${INSPECTION_METHOD}.get_employee_ppe`, { employee: frm.doc.employee }).then((rows) => {
-			frm.clear_table("holdings");
-			rows.forEach((r) => frm.add_child("holdings", r));
+			if (replace) frm.clear_table("holdings");
+			upande_ppe.drop_blank_rows(frm, "holdings", "item_code");
+			const listed = new Set((frm.doc.holdings || []).map((d) => d.ppe_assignment_item));
+			const added = rows.filter((r) => !listed.has(r.ppe_assignment_item));
+			added.forEach((r) => frm.add_child("holdings", r));
 			frm.refresh_field("holdings");
 			frm.events.update_standard_outcome(frm);
 			if (!rows.length) {
 				frappe.msgprint({ message: __("{0} holds no PPE at the moment.", [frm.doc.employee_name || frm.doc.employee]), indicator: "orange" });
+			} else if (!replace) {
+				frappe.show_alert({
+					message: added.length ? __("{0} items added", [added.length]) : __("Every item the employee holds is already listed"),
+					indicator: added.length ? "green" : "blue",
+				});
 			}
 		});
+	},
+
+	// Scheduled Check: the item picked in the Item field
+	item_code(frm) {
+		if (frm.__setting_holding || frm.doc.docstatus !== 0) return;
+		if (!frm.doc.item_code) {
+			frm.doc.ppe_assignment = frm.doc.ppe_assignment_item = frm.doc.item_name = "";
+			frm.refresh_fields(["ppe_assignment", "item_name"]);
+			frm.clear_table("checkpoints");
+			frm.refresh_field("checkpoints");
+			return;
+		}
+		upande_ppe.held_items
+			.pick({ employee: frm.doc.employee, employee_name: frm.doc.employee_name, item_code: frm.doc.item_code, statuses: INSPECTABLE })
+			.then((h) => (h ? frm.events.set_holding(frm, h) : frm.set_value("item_code", "")));
 	},
 
 	update_standard_outcome(frm) {
@@ -390,6 +420,8 @@ frappe.ui.form.on("PPE Inspection", {
 			item_name: h.item_name,
 			inspection_template: "",
 		});
+		frm.__setting_holding = true;
+		setTimeout(() => (frm.__setting_holding = false), 500);
 		frm.refresh_fields(["ppe_assignment", "ppe_assignment_item", "item_code", "item_name", "inspection_template"]);
 		frm.dirty();
 		frm.clear_table("checkpoints");
@@ -470,6 +502,36 @@ frappe.ui.form.on("PPE Inspection Item", {
 });
 
 frappe.ui.form.on("PPE Inspection Holding", {
+	holdings_add(frm, cdt, cdn) {
+		frappe.model.set_value(cdt, cdn, "action", "None");
+		if (!frm.doc.employee) frappe.show_alert({ message: __("Select the employee first."), indicator: "orange" });
+	},
+
+	// An item picked on the line: which of the employee's holdings it is, and what it shows
+	item_code(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		const clear = { ppe_assignment: "", ppe_assignment_item: "", qty: 0, issue_date: "", expiry_date: "", holding_status: "" };
+		if (!row.item_code) return Object.assign(row, clear) && frm.refresh_field("holdings");
+		if (row.__from_holding === row.item_code) return;
+		const others = (frm.doc.holdings || []).filter((d) => d.name !== cdn).map((d) => d.ppe_assignment_item).filter(Boolean);
+		upande_ppe.held_items
+			.pick({ employee: frm.doc.employee, employee_name: frm.doc.employee_name, item_code: row.item_code, statuses: INSPECTABLE, exclude: others })
+			.then((h) => {
+				if (!h) return frappe.model.set_value(cdt, cdn, "item_code", "");
+				row.__from_holding = h.item_code;
+				Object.assign(row, {
+					ppe_assignment: h.ppe_assignment,
+					ppe_assignment_item: h.ppe_assignment_item,
+					item_name: h.item_name,
+					qty: h.qty,
+					issue_date: h.issue_date,
+					expiry_date: h.expiry_date,
+					holding_status: h.holding_status,
+				});
+				frm.refresh_field("holdings");
+			});
+	},
+
 	condition(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		const action = SUGGESTED_ACTION[row.condition];

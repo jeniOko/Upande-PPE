@@ -212,7 +212,7 @@ class PPEExitClearance(Document):
 			frappe.throw(_("This clearance is closed."))
 		if cint(self.on_hold):
 			frappe.throw(_("This clearance is on hold. Resume it first."))
-		stock_rows = []
+		stock_rows, picked_serials = [], {}
 		for r in rows:
 			r = frappe._dict(r)
 			if not r.get("outcome"):
@@ -252,6 +252,7 @@ class PPEExitClearance(Document):
 					_("Row {0}: {1}: receive between 1 and {2}, what is still out.").format(d.idx, d.item_name, outstanding(d))
 				)
 			stock_rows.append((d, r.outcome, qty, late))
+			picked_serials[d.name] = r.get("serial_nos")
 
 		if stock_rows:
 			from upande_ppe.ppe_management.stock import receive_returned_items
@@ -260,7 +261,13 @@ class PPEExitClearance(Document):
 				self,
 				self.company,
 				[
-					{"ppe_assignment_item": d.ppe_assignment_item, "outcome": outcome, "qty": qty, "remarks": d.condition_remarks}
+					{
+						"ppe_assignment_item": d.ppe_assignment_item,
+						"outcome": outcome,
+						"qty": qty,
+						"remarks": d.condition_remarks,
+						"serial_nos": picked_serials.get(d.name),
+					}
 					for d, outcome, qty, _late in stock_rows
 				],
 				return_rate=get_settings().ppe_return_rate,

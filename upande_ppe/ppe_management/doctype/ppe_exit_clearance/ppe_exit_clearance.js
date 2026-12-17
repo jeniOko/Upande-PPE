@@ -137,7 +137,7 @@ frappe.ui.form.on("PPE Exit Clearance", {
 				{
 					fieldtype: "HTML",
 					options: `<div class="text-muted small">${__(
-						"Set what happens to each item brought back now. A smaller quantity is a part return; the rest stays open for another receipt. Leave Outcome blank to skip an item."
+						"Set what happens to each item brought back now. A smaller quantity is a part return; the rest stays open for another receipt. Leave Outcome blank to skip an item. Serial Nos: when only some of an item's numbered units come back, say which."
 					)}</div>`,
 				},
 				{
@@ -148,7 +148,7 @@ frappe.ui.form.on("PPE Exit Clearance", {
 					in_place_edit: true,
 					data: rows.map((r) => ({
 						name: r.name,
-						item_name: r.item_name,
+						item_name: r.serial_nos ? `${r.item_name} (${r.serial_nos.split("\n").join(", ")})` : r.item_name,
 						still_out: out(r),
 						qty: out(r),
 						status: r.return_outcome === "Not Returned" ? __("Not Returned") : r.current_location,
@@ -168,7 +168,8 @@ frappe.ui.form.on("PPE Exit Clearance", {
 							in_list_view: 1,
 							columns: 2,
 						},
-						{ fieldtype: "Data", fieldname: "remarks", label: __("Condition / Reason"), in_list_view: 1, columns: 3 },
+						{ fieldtype: "Data", fieldname: "serial_nos", label: __("Serial Nos"), in_list_view: 1, columns: 1 },
+						{ fieldtype: "Data", fieldname: "remarks", label: __("Condition / Reason"), in_list_view: 1, columns: 2 },
 						{ fieldtype: "Data", fieldname: "name", hidden: 1 },
 					],
 				},
@@ -186,7 +187,7 @@ frappe.ui.form.on("PPE Exit Clearance", {
 				frappe
 					.xcall(`${EXIT_METHOD}.receive_returned_ppe`, {
 						name: frm.doc.name,
-						rows: picked.map((r) => ({ name: r.name, outcome: r.outcome, qty: r.qty, remarks: r.remarks })),
+						rows: picked.map((r) => ({ name: r.name, outcome: r.outcome, qty: r.qty, remarks: r.remarks, serial_nos: r.serial_nos || null })),
 					})
 					.then(() => {
 						d.hide();

@@ -114,6 +114,7 @@ def get_client_settings():
 		"early_inspection_days": cint(settings.early_inspection_days),
 		"allow_visitor_covers": cint(settings.allow_visitor_covers),
 		"visitor_cover_approval": cint(settings.visitor_cover_approval),
+		"ppe_approver_mandatory": cint(settings.ppe_approver_mandatory),
 		"replacement_reasons": reasons,
 	}
 
@@ -188,12 +189,18 @@ def validate_ppe_items(rows, fieldname="item_code"):
 
 @frappe.whitelist()
 def ppe_item_query(doctype, txt, searchfield, start, page_len, filters):
-	"""Link query limited to PPE items; `filters.template` narrows to its size variants."""
+	"""Link query limited to PPE items; `filters.template` narrows to its size variants.
+
+	`filters.pick`: a new line. A sized item is listed once (its size is picked after); its sizes
+	are listed too once something is typed, for people who know the size's own code."""
 	filters = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
 	groups = get_ppe_item_groups() or [""]
 	conditions = {"item_group": ["in", groups], "disabled": 0}
 	if filters.get("template"):
 		conditions["variant_of"] = filters["template"]
+	elif filters.get("pick"):
+		if not (txt or "").strip():
+			conditions["variant_of"] = ["is", "not set"]
 	elif not filters.get("include_templates"):
 		conditions["has_variants"] = 0
 
@@ -320,6 +327,14 @@ def item_has_sizes(item_code):
 	return cint(frappe.db.get_value("Item", item_code, "has_variants"))
 
 
+def item_label(item_code, item_name=None):
+	"""How an item is named to people: its code, with its name when that says more."""
+	if not item_code:
+		return ""
+	item_name = item_name or frappe.get_cached_value("Item", item_code, "item_name")
+	return f"{item_code}: {item_name}" if item_name and item_name != item_code else item_code
+
+
 def item_template(item_code):
 	"""The template an item is a size of, or the item itself."""
 	return frappe.get_cached_value("Item", item_code, "variant_of") or item_code
@@ -335,8 +350,17 @@ def is_other_size(item_code, other):
 def apply_size_change(row_name, new_item, reference, remarks=None):
 	"""Swap a not-yet-issued assignment line to another size of the same item, without re-approval."""
 	row = frappe.db.get_value("PPE Assignment Item", row_name, ["parent", "item_code", "item_name"], as_dict=True)
+	from upande_ppe.ppe_management.sizes import remember_sizes, size_label
+
 	new_name = frappe.get_cached_value("Item", new_item, "item_name")
-	frappe.db.set_value("PPE Assignment Item", row_name, {"item_code": new_item, "item_name": new_name}, update_modified=False)
+	frappe.db.set_value(
+		"PPE Assignment Item",
+		row_name,
+		{"item_code": new_item, "item_name": new_name, "size": size_label(new_item)},
+		update_modified=False,
+	)
+	employee = frappe.db.get_value("PPE Assignment", row.parent, "employee")
+	remember_sizes(employee, [new_item], reference)
 	log_event(
 		_("Size changed"),
 		"Holding",
@@ -453,6 +477,7 @@ def get_employee_holdings(employee=None, statuses=ACTIVE_HOLDING_STATUSES, item_
 			ai.item_code,
 			ai.item_name,
 			ai.item_group,
+			ai.size,
 			(ai.issued_qty - ai.returned_qty).as_("qty"),  # what the employee still has
 			ai.rate,
 			ai.amount,
@@ -489,7 +514,110 @@ def get_current_holdings(employee, statuses=None):
 	if not employee:
 		frappe.throw(_("Choose the employee first."))
 	statuses = frappe.parse_json(statuses) if statuses else ACTIVE_HOLDING_STATUSES
-	return get_employee_holdings(employee, statuses)
+	return get_held_ppe(employee, statuses)
+
+
+def get_held_ppe(employee, statuses=ACTIVE_HOLDING_STATUSES, items=None):
+	"""What the employee holds now, of the PPE Item Groups in PPE Settings (all, if none are set)."""
+	return get_employee_holdings(employee, statuses, item_groups=get_ppe_item_groups() or None, items=items)
+
+
+def _list(value):
+	if not value:
+		return []
+	return frappe.parse_json(value) if isinstance(value, str) else list(value)
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def held_item_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Link query for picking a held item on a line, as on any form: the PPE items the employee
+	(`filters.employee`) holds in `filters.statuses`, less holdings already on the form
+	(`filters.exclude`). One entry per item, saying how many holdings and where from."""
+	frappe.has_permission("PPE Assignment", "read", throw=True)
+	if not filters.get("employee"):
+		return []
+	exclude = set(_list(filters.get("exclude"))) | busy_elsewhere(filters.get("doctype"), filters.get("docname"))
+	txt = (txt or "").lower()
+	by_item = {}
+	for h in get_held_ppe(filters["employee"], _list(filters.get("statuses")) or ACTIVE_HOLDING_STATUSES):
+		if h.ppe_assignment_item in exclude:
+			continue
+		if txt and txt not in h.item_code.lower() and txt not in (h.item_name or "").lower():
+			continue
+		by_item.setdefault(h.item_code, []).append(h)
+	out = []
+	for code, rows in sorted(by_item.items()):
+		where = rows[0].ppe_assignment if len(rows) == 1 else _("{0} holdings").format(len(rows))
+		out.append((code, rows[0].item_name, _("Qty {0} · {1}").format(frappe.format(sum(flt(r.qty) for r in rows)), where)))
+	return out[cint(start) : cint(start) + cint(page_len)]
+
+
+@frappe.whitelist()
+def get_held_item_holdings(employee, item_code, statuses=None, exclude=None, doctype=None, docname=None):
+	"""The employee's holdings of this item (oldest issue first), for the line it was picked on."""
+	frappe.has_permission("PPE Assignment", "read", throw=True)
+	exclude = set(_list(exclude)) | busy_elsewhere(doctype, docname)
+	return find_held(employee, item_code, _list(statuses) or ACTIVE_HOLDING_STATUSES, exclude)
+
+
+@frappe.whitelist()
+def held_items_summary(employee, statuses=None, doctype=None, docname=None):
+	"""Why an employee's Item list may be empty: how many holdings can be picked, and the open
+	documents of this kind that already have the rest."""
+	frappe.has_permission("PPE Assignment", "read", throw=True)
+	held = get_held_ppe(employee, _list(statuses) or ACTIVE_HOLDING_STATUSES)
+	busy = busy_elsewhere(doctype, docname)
+	taken = [h for h in held if h.ppe_assignment_item in busy]
+	on_docs = []
+	if taken and doctype in ("PPE Cleaning", "PPE Repair"):
+		on_docs = frappe.get_all(
+			f"{doctype} Item",
+			filters={"ppe_assignment_item": ["in", [h.ppe_assignment_item for h in taken]], "parenttype": doctype},
+			fields=["parent", "item_code"],
+		)
+	return {"held": len(held), "available": len(held) - len(taken), "on_docs": on_docs}
+
+
+def busy_elsewhere(doctype, docname):
+	"""Holdings already on another open document of this kind (one cleaning or repair at a time)."""
+	if doctype not in ("PPE Cleaning", "PPE Repair"):
+		return set()
+	from upande_ppe.ppe_management.doctype.ppe_cleaning.ppe_cleaning import CLOSED_LINES, holdings_on_open_docs
+
+	if doctype == "PPE Repair":
+		from upande_ppe.ppe_management.doctype.ppe_repair.ppe_repair import CLOSED_LINES
+	return holdings_on_open_docs(doctype, docname, CLOSED_LINES)
+
+
+def find_held(employee, item_code, statuses, exclude=()):
+	rows = [h for h in get_held_ppe(employee, statuses, items=[item_code]) if h.ppe_assignment_item not in set(exclude)]
+	return sorted(rows, key=lambda h: (h.issue_date or getdate("1900-01-01"), h.ppe_assignment_item))
+
+
+def resolve_holding_rows(rows, employee_of, statuses, label=None, busy=()):
+	"""Lines where an item was picked but not its holding (typed in, imported): the employee's
+	oldest holding of that item not already on the form. Throws when they hold none."""
+	taken = {d.ppe_assignment_item for d in rows if d.get("ppe_assignment_item")} | set(busy)
+	for d in rows:
+		if d.get("ppe_assignment_item") or not d.get("item_code"):
+			continue
+		employee = employee_of(d)
+		held = find_held(employee, d.item_code, statuses, taken)
+		if not held:
+			frappe.throw(
+				_("Row {0}: {1} has no {2} that is {3}.").format(
+					d.idx,
+					frappe.bold(frappe.db.get_value("Employee", employee, "employee_name") or employee),
+					frappe.bold(d.item_code),
+					" / ".join(_(s) for s in statuses),
+				),
+				title=label or _("Not Held"),
+			)
+		h = held[0]
+		d.ppe_assignment_item = h.ppe_assignment_item
+		d.ppe_assignment = h.ppe_assignment
+		taken.add(h.ppe_assignment_item)
 
 
 def set_holding_status(
@@ -533,6 +661,9 @@ def set_holding_status(
 			from upande_ppe.ppe_management.inspection_plan import cancel_planned
 
 			cancel_planned(row_name, _("Holding {0}").format(status))
+		from upande_ppe.ppe_management.serials import follow
+
+		follow(row_name, previous, status, reference=reference, event=event, remarks=remarks)
 		update_assignment_closed_status(row.parent)
 	return previous
 

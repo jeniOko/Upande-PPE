@@ -15,6 +15,7 @@
   "item_code",
   "item_name",
   "qty",
+  "serial_nos",
   "warehouse",
   "collection_stock_entry",
   "collection_detail"
@@ -88,6 +89,14 @@
    "read_only": 1
   },
   {
+   "description": "Optional: which unit(s), one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+   "fieldname": "serial_nos",
+   "fieldtype": "Small Text",
+   "label": "Serial Nos",
+   "no_copy": 1,
+   "show_description_on_click": 1
+  },
+  {
    "columns": 2,
    "fieldname": "warehouse",
    "fieldtype": "Link",
@@ -114,7 +123,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-10-29 12:00:00.000000",
+ "modified": "2026-12-17 20:58:08.270369",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Disposal Item",

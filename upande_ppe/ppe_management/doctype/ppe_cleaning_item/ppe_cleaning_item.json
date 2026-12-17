@@ -8,11 +8,12 @@
  "field_order": [
   "employee",
   "employee_name",
+  "item_code",
   "ppe_assignment",
   "ppe_assignment_item",
-  "item_code",
   "item_name",
   "qty",
+  "serial_nos",
   "bag_tag_no",
   "cb1",
   "line_status",
@@ -54,27 +55,28 @@
    "read_only": 1
   },
   {
+   "columns": 2,
+   "description": "One of the PPE items the employee holds and is using",
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Code",
+   "options": "Item",
+   "reqd": 1,
+   "show_description_on_click": 1
+  },
+  {
    "fieldname": "ppe_assignment",
    "fieldtype": "Link",
    "label": "Ppe Assignment",
    "options": "PPE Assignment",
-   "read_only": 1,
-   "reqd": 1
+   "read_only": 1
   },
   {
    "fieldname": "ppe_assignment_item",
    "fieldtype": "Data",
    "hidden": 1,
    "label": "Holding Row",
-   "read_only": 1
-  },
-  {
-   "columns": 2,
-   "fieldname": "item_code",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Item Code",
-   "options": "Item",
    "read_only": 1
   },
   {
@@ -90,6 +92,14 @@
    "fieldtype": "Float",
    "label": "Qty",
    "read_only": 1
+  },
+  {
+   "description": "Optional: which unit(s), one per line. Needed only when this covers some, not all, of the serial numbers recorded on the holding",
+   "fieldname": "serial_nos",
+   "fieldtype": "Small Text",
+   "label": "Serial Nos",
+   "no_copy": 1,
+   "show_description_on_click": 1
   },
   {
    "columns": 1,
@@ -253,7 +263,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-10-29 12:00:00.000000",
+ "modified": "2026-12-17 21:12:15.456916",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Cleaning Item",

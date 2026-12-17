@@ -14,6 +14,9 @@ upande_ppe.REPAIR_LINE_COLORS = {
 	Returned: "green",
 };
 
+// Holdings that can go for repair (as REPAIRABLE_STATUSES on the server)
+const REPAIRABLE = ["In Use", "In Cleaning", "Due for Replacement"];
+
 frappe.ui.form.on("PPE Repair", {
 	// Accounting Dimensions: company defaults and filters, as on ERPNext's own forms
 	setup_dimensions(frm) {
@@ -32,6 +35,12 @@ frappe.ui.form.on("PPE Repair", {
 			filters: { supplier: frm.doc.service_provider, company: frm.doc.company, docstatus: 1 },
 		}));
 		upande_ppe.set_line_status_formatter(frm, upande_ppe.REPAIR_LINE_COLORS);
+		// A line is added as on any form: the Item lists only PPE the employee holds and can send
+		frm.set_query(
+			"item_code",
+			"items",
+			upande_ppe.held_items.query(frm, { employee: () => frm.doc.employee, statuses: REPAIRABLE, table: "items" })
+		);
 	},
 
 	onload(frm) {
@@ -48,11 +57,9 @@ frappe.ui.form.on("PPE Repair", {
 		frm.events.add_buttons(frm);
 		upande_ppe.charges.refresh(frm);
 		upande_ppe.render_activity(frm);
-		frm.set_df_property("items", "cannot_add_rows", true);
-		frm.fields_dict.items.grid
-			.add_custom_button(__("Add PPE"), () => frm.events.add_ppe(frm))
-			.toggleClass("hidden", frm.doc.docstatus !== 0)
-			.addClass("btn-primary");
+		if (frm.doc.docstatus === 0) {
+			frm.add_custom_button(__("Employee's PPE"), () => frm.events.add_ppe(frm), __("Get Items From"));
+		}
 	},
 
 	employee(frm) {
@@ -64,60 +71,54 @@ frappe.ui.form.on("PPE Repair", {
 		}
 	},
 
+	// Get Items From > Employee's PPE: everything they hold that can go for repair, to tick
 	add_ppe(frm) {
 		if (!frm.doc.employee) return frappe.msgprint(__("Pick the Employee first."));
-		const d = new frappe.ui.Dialog({
-			title: __("Add {0}'s PPE for Repair", [frm.doc.employee_name || frm.doc.employee]),
-			fields: [
-				{ fieldtype: "Link", fieldname: "item_code", label: __("Item"), options: "Item" },
-				{ fieldtype: "Column Break" },
-				{ fieldtype: "Link", fieldname: "item_group", label: __("Item Group"), options: "Item Group" },
-			],
-			primary_action_label: __("Find PPE"),
-			primary_action(values) {
-				d.hide();
-				frappe
-					.xcall(`${REPAIR_METHOD}.get_repairable_holdings`, {
-						employee: frm.doc.employee,
-						company: frm.doc.company,
-						exclude_parent: frm.is_new() ? null : frm.doc.name,
-						...values,
-					})
-					.then((holdings) => {
-						const listed = new Set((frm.doc.items || []).map((r) => r.ppe_assignment_item));
-						upande_ppe.pick_rows({
-							title: __("Pick the PPE to Repair"),
-							rows: holdings.filter((h) => !listed.has(h.ppe_assignment_item)),
-							empty_message: __("The employee has no issued PPE matching these filters, or it is already on a repair."),
-							columns: [
-								{ fieldname: "item_name", label: "Item" },
-								{ fieldname: "ppe_assignment", label: "PPE Assignment" },
-								{ fieldname: "issue_date", label: "Issued", format: (v) => frappe.datetime.str_to_user(v) },
-								{ fieldname: "holding_status", label: "Status" },
-							],
-							action(picked) {
-								upande_ppe.drop_blank_rows(frm, "items", "ppe_assignment_item");
-								picked.forEach((h) => {
-									const row = frm.add_child("items");
-									Object.assign(row, {
-										item_code: h.item_code,
-										item_name: h.item_name,
-										employee: h.employee,
-										employee_name: h.employee_name,
-										ppe_assignment: h.ppe_assignment,
-										ppe_assignment_item: h.ppe_assignment_item,
-										qty: h.qty,
-									});
-								});
-								frm.refresh_field("items");
-								frm.dirty();
-								frappe.show_alert({ message: __("{0} items added", [picked.length]), indicator: "green" });
-							},
+		frappe
+			.xcall(`${REPAIR_METHOD}.get_repairable_holdings`, {
+				employee: frm.doc.employee,
+				company: frm.doc.company,
+				exclude_parent: frm.is_new() ? null : frm.doc.name,
+			})
+			.then((holdings) => {
+				const listed = new Set((frm.doc.items || []).map((r) => r.ppe_assignment_item));
+				upande_ppe.pick_rows({
+					title: __("Get Items From {0}'s PPE", [frm.doc.employee_name || frm.doc.employee]),
+					rows: holdings.filter((h) => !listed.has(h.ppe_assignment_item)),
+					empty_message: __("The employee has no PPE that can go for repair, or it is already on a repair."),
+					columns: [
+						{ fieldname: "item_code", label: "Item", format: (v, r) => frappe.utils.escape_html(upande_ppe.item_label(v, r.item_name)) },
+						{ fieldname: "qty", label: "Qty" },
+						{ fieldname: "ppe_assignment", label: "PPE Assignment" },
+						{ fieldname: "issue_date", label: "Issued", format: (v) => (v ? frappe.datetime.str_to_user(v) : "") },
+						{ fieldname: "holding_status", label: "Status", format: (v) => upande_ppe.holding_pill(v) },
+					],
+					primary_label: __("Get Items"),
+					action(picked) {
+						upande_ppe.drop_blank_rows(frm, "items", "item_code");
+						picked.forEach((h) => {
+							const row = frm.add_child("items");
+							Object.assign(row, frm.events.holding_values(frm, h));
+							row.__from_holding = h.item_code;
 						});
-					});
-			},
-		});
-		d.show();
+						frm.refresh_field("items");
+						frm.dirty();
+						frappe.show_alert({ message: __("{0} items added", [picked.length]), indicator: "green" });
+					},
+				});
+			});
+	},
+
+	holding_values(frm, h) {
+		return {
+			item_code: h.item_code,
+			item_name: h.item_name,
+			employee: frm.doc.employee,
+			employee_name: frm.doc.employee_name,
+			ppe_assignment: h.ppe_assignment,
+			ppe_assignment_item: h.ppe_assignment_item,
+			qty: h.qty,
+		};
 	},
 
 	render_summary(frm) {
@@ -398,6 +399,33 @@ frappe.ui.form.on("PPE Repair", {
 });
 
 frappe.ui.form.on("PPE Repair Item", {
+	items_add(frm) {
+		if (!frm.doc.employee) frappe.show_alert({ message: __("Pick the Employee first."), indicator: "orange" });
+	},
+
+	// The item picked on the line: which of the employee's holdings it is
+	item_code(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		if (!row.item_code) {
+			Object.assign(row, { ppe_assignment: "", ppe_assignment_item: "" });
+			return frm.refresh_field("items");
+		}
+		if (row.__from_holding === row.item_code) return;
+		if (!frm.doc.employee) {
+			frappe.show_alert({ message: __("Pick the Employee first."), indicator: "orange" });
+			return frappe.model.set_value(cdt, cdn, "item_code", "");
+		}
+		const others = (frm.doc.items || []).filter((d) => d.name !== cdn).map((d) => d.ppe_assignment_item).filter(Boolean);
+		upande_ppe.held_items
+			.pick({ frm, employee: frm.doc.employee, employee_name: frm.doc.employee_name, item_code: row.item_code, statuses: REPAIRABLE, exclude: others })
+			.then((h) => {
+				if (!h) return frappe.model.set_value(cdt, cdn, "item_code", "");
+				row.__from_holding = h.item_code;
+				Object.assign(row, frm.events.holding_values(frm, h));
+				frm.refresh_field("items");
+			});
+	},
+
 	reason(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		const reason = upande_ppe.get_reason(row.reason);

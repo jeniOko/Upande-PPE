@@ -105,7 +105,10 @@ class PPECleaning(Document):
 	@frappe.whitelist()
 	def get_employees(self):
 		self.check_permission("write")
-		groups = item_group_with_descendants(self.item_group) if self.item_group else None
+		from upande_ppe.ppe_management.utils import get_ppe_item_groups
+
+		# Within the PPE Item Groups of PPE Settings, narrowed to the group picked here
+		groups = item_group_with_descendants(self.item_group) if self.item_group else (get_ppe_item_groups() or None)
 		holdings = get_employee_holdings(
 			statuses=("In Use",),
 			item_groups=groups,
@@ -131,10 +134,18 @@ def validate_service(doc, by_field, person_field, provider_required=True):
 
 
 def validate_holding_rows(doc, allowed_statuses, label):
+	from upande_ppe.ppe_management.utils import resolve_holding_rows
+
+	drop_blank_rows(doc, "items", "item_code")
+	if doc.docstatus == 0:
+		# Lines filled in by hand (employee, then item): their holding, as the form would find it
+		from upande_ppe.ppe_management.utils import busy_elsewhere
+
+		resolve_holding_rows(doc.items, lambda d: d.employee, allowed_statuses, busy=busy_elsewhere(doc.doctype, doc.name))
 	seen = set()
 	for d in doc.items:
 		if not d.ppe_assignment_item:
-			frappe.throw(_("Row {0}: pick the holding with Get Employees.").format(d.idx))
+			frappe.throw(_("Row {0}: pick the employee and the item.").format(d.idx))
 		if d.ppe_assignment_item in seen:
 			frappe.throw(_("Row {0}: the same holding is listed twice.").format(d.idx))
 		seen.add(d.ppe_assignment_item)

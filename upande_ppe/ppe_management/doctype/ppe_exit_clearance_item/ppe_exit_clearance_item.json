@@ -12,6 +12,7 @@
   "item_name",
   "qty",
   "returned_qty",
+  "serial_nos",
   "issue_date",
   "expiry_date",
   "issue_value",
@@ -77,6 +78,16 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Returned Qty",
+   "no_copy": 1,
+   "read_only": 1,
+   "show_description_on_click": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "description": "The serial numbers on this holding that are still out",
+   "fieldname": "serial_nos",
+   "fieldtype": "Small Text",
+   "label": "Serial Nos",
    "no_copy": 1,
    "read_only": 1,
    "show_description_on_click": 1
@@ -203,7 +214,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-01 22:46:08.476790",
+ "modified": "2026-12-17 20:58:08.276219",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Exit Clearance Item",

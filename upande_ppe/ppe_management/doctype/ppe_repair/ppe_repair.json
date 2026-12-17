@@ -202,7 +202,7 @@
   },
   {
    "allow_on_submit": 1,
-   "description": "Use Add PPE to pick the employee's items; the assignment comes with each item.",
+   "description": "Add a row and pick the item, or use Get Items From > Employee's PPE. Only PPE the employee holds can be added; the assignment comes with each item.",
    "fieldname": "items",
    "fieldtype": "Table",
    "label": "Items",
@@ -537,7 +537,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-09 16:44:01.025858",
+ "modified": "2026-12-17 21:32:22.137444",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "PPE Repair",

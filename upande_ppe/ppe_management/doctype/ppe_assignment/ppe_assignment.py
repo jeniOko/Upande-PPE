@@ -74,6 +74,11 @@ class PPEAssignment(Document):
 				self.set(f, None)
 			if self.assignment_type != "Temporary Cover":
 				self.cover_for = "Employee"
+			elif not self.cover_for:
+				# Covers raised by the app (e.g. from a repair) are for the employee on them
+				if not self.employee:
+					frappe.throw(_("Choose who the cover is for: Employee or Visitor."), title=_("Cover For"))
+				self.cover_for = "Employee"
 			return
 		settings = get_settings()
 		if not cint(settings.allow_visitor_covers):
@@ -135,6 +140,7 @@ class PPEAssignment(Document):
 		self.validate_employee()
 		self.validate_dates()
 		self.validate_items()
+		self.set_sizes()
 		self.validate_sizes()
 		self.validate_replacements()
 		self.validate_cover()
@@ -210,6 +216,10 @@ class PPEAssignment(Document):
 				)
 
 	def on_submit(self):
+		if self.approval_status != "Rejected" and self.employee:
+			from upande_ppe.ppe_management.sizes import remember_sizes
+
+			remember_sizes(self.employee, [d.item_code for d in self.items], self)
 		if self.is_opening_entry:
 			self.submit_opening()
 			return
@@ -323,8 +333,8 @@ class PPEAssignment(Document):
 			)
 
 	def set_ppe_approver(self):
-		if not self.ppe_approver and self.responsible_employee and self.docstatus == 0:
-			self.ppe_approver = get_default_ppe_approver(self.responsible_employee)
+		# Never picked for the user: they choose from the approvers offered (and may leave it blank
+		# when PPE Settings do not make it mandatory)
 		if self.ppe_approver and (not self.ppe_approver_name or self.has_value_changed("ppe_approver")):
 			self.ppe_approver_name = frappe.utils.get_fullname(self.ppe_approver)
 		elif not self.ppe_approver:
@@ -333,11 +343,22 @@ class PPEAssignment(Document):
 	def validate_approval(self):
 		if self.docstatus == 2 or self.is_opening_entry:
 			return
-		# System-raised drafts (inspection, transfer, expiry) wait for a person to pick the approver
+		if (
+			not self.ppe_approver
+			and not cint(get_settings().ppe_approver_mandatory)
+			and getattr(self, "_action", None) == "submit"
+			and self.approval_status != "Rejected"
+		):
+			# PPE Settings: an approver is not required. With none on the request, whoever may
+			# submit PPE Assignments approves it by submitting (Frappe checks the Submit right)
+			self.approval_status = "Approved"
+			self.flags.preapproved = True
+		# Mandatory approver (PPE Settings): a draft may be saved without one, while it is being
+		# filled in; it is needed to go further, and only that approver can then submit
 		if (
 			not self.ppe_approver
 			and cint(get_settings().ppe_approver_mandatory)
-			and not self.flags.ignore_mandatory
+			and getattr(self, "_action", None) == "submit"
 			and not self.flags.preapproved
 		):
 			frappe.throw(
@@ -418,6 +439,18 @@ class PPEAssignment(Document):
 
 	def validate_opening(self):
 		if not self.is_opening_entry:
+			# Serials of a normal assignment come from its PPE Issue entries
+			if self.docstatus == 0:
+				for d in self.items:
+					d.serial_nos = None
+			# A draft switched back from opening loses the approval an opening entry is given
+			if (
+				self.docstatus == 0
+				and not self.is_new()
+				and not self.flags.preapproved  # a visitor cover approved by PPE Settings keeps it
+				and self.has_value_changed("is_opening")
+			):
+				self.approval_status = "Open"
 			return
 		if self.docstatus == 0 and not cint(get_settings().allow_opening_entries):
 			frappe.throw(
@@ -434,12 +467,18 @@ class PPEAssignment(Document):
 				frappe.throw(_("Row {0} ({1}): enter the date it was issued.").format(d.idx, d.item_code))
 			if getdate(d.issue_date) > getdate(self.posting_date):
 				frappe.throw(_("Row {0}: an opening entry records PPE issued on or before the Posting Date.").format(d.idx))
+		if self.docstatus == 0 or getattr(self, "_action", None) == "submit":
+			from upande_ppe.ppe_management.serials import validate_opening_serials
+
+			validate_opening_serials(self)
 		# Recorded, not requested: nothing to approve, buy or issue
 		self.approval_status = "Approved"
 		self.flags.preapproved = True
 		self.flags.skip_material_request = True
 
 	def submit_opening(self):
+		from upande_ppe.ppe_management.serials import sync_units
+
 		today = getdate(nowdate())
 		for d in self.items:
 			expiry = expiry_from(d.issue_date, d.lifespan_years)
@@ -457,6 +496,7 @@ class PPEAssignment(Document):
 				event=_("Opening balance"),
 				remarks=_("Issued on {0}, before this system").format(frappe.format(d.issue_date, {"fieldtype": "Date"})),
 			)
+			sync_units(d.name, self)
 			if status == "In Use" and is_enabled("auto_create_inspection_schedule"):
 				plan_next(d.name, after=today, source=self)  # the next check from today, not overdue history
 		self.db_set("acknowledgement_status", "Not Required", update_modified=False)
@@ -474,8 +514,11 @@ class PPEAssignment(Document):
 				),
 				title=_("Holdings Moved On"),
 			)
+		from upande_ppe.ppe_management.serials import remove_units
+
 		for d in self.items:
 			cancel_planned(d.name)
+			remove_units(d.name, self)
 			set_holding_status(d.name, None, reference=self, event=_("Opening entry cancelled"))
 			frappe.db.set_value(
 				"PPE Assignment Item", d.name, {"issued_qty": 0, "amount": 0, "expiry_date": None}, update_modified=False
@@ -521,6 +564,19 @@ class PPEAssignment(Document):
 					frappe.throw(_("Row {0}: a replacement line needs a Replacement Reason.").format(d.idx))
 				d.applicable_to_cost_recovery = 0
 
+	def set_sizes(self):
+		"""Sized lines still on their template take the employee's recorded size (or the size last
+		issued to them); every line shows its size."""
+		from upande_ppe.ppe_management.sizes import fill_sizes, is_template, line_size
+
+		if self.docstatus == 0:
+			for d in self.items:
+				if is_template(d.item_code) and not d.template_item:
+					d.template_item = d.item_code
+			fill_sizes(self.employee, self.items)
+		for d in self.items:
+			d.size = line_size(d.item_code, d.size)
+
 	def validate_sizes(self):
 		"""A sized kit item arrives as its template; the size must be picked before the approver sees it.
 
@@ -531,7 +587,7 @@ class PPEAssignment(Document):
 		if missing:
 			frappe.throw(
 				_("Choose the size for:") + "<br>" + "<br>".join(missing)
-				+ "<br><br>" + _("Pick the size in the Item Code of each row, then save."),
+				+ "<br><br>" + _("Use Choose Sizes above the items table, then save. Sizes picked here are kept for the employee's next request."),
 				title=_("Size Required"),
 			)
 
@@ -848,8 +904,10 @@ class PPEAssignment(Document):
 
 
 def unsized_rows(doc):
+	from upande_ppe.ppe_management.utils import item_label
+
 	return [
-		_("Row {0}: {1}").format(d.idx, frappe.get_cached_value("Item", d.item_code, "item_name") or d.item_code)
+		_("Row {0}: {1}").format(d.idx, item_label(d.item_code))
 		for d in doc.items
 		if frappe.get_cached_value("Item", d.item_code, "has_variants")
 	]
@@ -861,11 +919,12 @@ VISITOR_PARTY_NAME = {"Customer": "customer_name", "Supplier": "supplier_name", 
 
 
 def get_kit_lines(employee, company, kit=None):
-	return get_merged_kit_lines(frappe.get_cached_doc("Employee", employee), company, kit)[2]
+	# No employee (a visitor's cover): only the kit chosen
+	return get_merged_kit_lines(frappe.get_cached_doc("Employee", employee) if employee else None, company, kit)[2]
 
 
 @frappe.whitelist()
-def change_kit(name, kit, reason):
+def change_kit(name, kit, reason=None):
 	"""Actions > Change Kit on a saved draft: another kit's items replace the lines, and the
 	change is recorded on the assignment's activity."""
 	doc = frappe.get_doc("PPE Assignment", name)
@@ -874,8 +933,6 @@ def change_kit(name, kit, reason):
 		frappe.throw(_("The kit can only be changed before the request is submitted."))
 	if doc.assignment_type == "Replacement":
 		frappe.throw(_("A replacement does not use a kit; it lists the items being replaced."))
-	if not (reason or "").strip():
-		frappe.throw(_("Say why the kit is being changed."))
 	if not frappe.db.get_value("PPE Kit", {"name": kit, "company": doc.company, "enabled": 1}):
 		frappe.throw(_("{0} is not an enabled PPE Kit of {1}.").format(kit, doc.company))
 
@@ -898,9 +955,12 @@ def change_kit(name, kit, reason):
 			},
 		)
 	doc.save()
+	reason = (reason or "").strip()
 	add_comment(
 		doc,
-		_("PPE Kit changed from {0} to {1}. Reason: {2}").format(previous or _("none"), kit, reason.strip()),
+		_("PPE Kit changed from {0} to {1}. Reason: {2}").format(previous or _("none"), kit, reason)
+		if reason
+		else _("PPE Kit changed from {0} to {1}.").format(previous or _("none"), kit),
 	)
 	return doc.name
 
@@ -949,6 +1009,8 @@ def aggregate_issues(row_name):
 
 
 def sync_issue(se, cancelled=False):
+	from upande_ppe.ppe_management.serials import issued_serials
+
 	if not cancelled:
 		from upande_ppe.ppe_management.utils import apply_size_change
 
@@ -973,6 +1035,7 @@ def sync_issue(se, cancelled=False):
 			was_issued = flt(row.issued_qty) > 0
 			values = {
 				"issued_qty": agg.qty,
+				"serial_nos": issued_serials(row.name),
 				"amount": agg.amount,
 				"rate": flt(agg.amount / agg.qty, 4) if agg.qty else 0,
 			}
@@ -1016,6 +1079,11 @@ def sync_issue(se, cancelled=False):
 			)
 		for row in reversed_rows:
 			reverse_issue(doc, row, se)
+		# A unit record for each serial no now on the line (or off it, when an issue is cancelled)
+		from upande_ppe.ppe_management.serials import sync_units
+
+		for row_name in row_names:
+			sync_units(row_name, se)
 
 		doc.reload()
 		doc.db_set_totals()
@@ -1267,6 +1335,7 @@ def get_resizable_lines(name):
 
 def size_options(doc, d):
 	"""Other sizes of a line, with stock in its warehouse."""
+	from upande_ppe.ppe_management.sizes import size_label
 	from upande_ppe.ppe_management.utils import item_template
 
 	template = d.template_item or item_template(d.item_code)
@@ -1278,6 +1347,7 @@ def size_options(doc, d):
 		if v.name == d.item_code:
 			continue
 		v.actual_qty = flt(frappe.db.get_value("Bin", {"item_code": v.name, "warehouse": warehouse}, "actual_qty")) if warehouse else 0
+		v.size = size_label(v.name)
 		out.append(v)
 	return out
 
@@ -1510,7 +1580,14 @@ def return_issued_ppe(name, rows, reason):
 			)
 		remarks = " · ".join(filter(None, [(r.get("remarks") or "").strip(), reason.strip()]))
 		picked.append(
-			{"ppe_assignment_item": d.name, "outcome": r["outcome"], "qty": qty, "warehouse": r["warehouse"], "remarks": remarks}
+			{
+				"ppe_assignment_item": d.name,
+				"outcome": r["outcome"],
+				"qty": qty,
+				"warehouse": r["warehouse"],
+				"remarks": remarks,
+				"serial_nos": r.get("serial_nos"),
+			}
 		)
 	if not picked:
 		frappe.throw(_("Pick at least one item to return."))

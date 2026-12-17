@@ -10,9 +10,12 @@
   "employee_name",
   "item_code",
   "item_name",
+  "size",
+  "variant_of",
   "qty",
   "issue_date",
   "rate",
+  "serial_nos",
   "requirement",
   "lifespan_years",
   "template_item",
@@ -29,7 +32,7 @@
  ],
  "fields": [
   {
-   "columns": 2,
+   "columns": 1,
    "fieldname": "employee",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -64,6 +67,25 @@
   },
   {
    "columns": 1,
+   "description": "Sized items (variants): set from the item; use Choose Sizes to pick it. Other items: type the size if it matters, e.g. 42 or XL",
+   "fieldname": "size",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Size",
+   "read_only_depends_on": "eval:doc.variant_of || doc.template_item || parent.docstatus > 0",
+   "show_description_on_click": 1
+  },
+  {
+   "fetch_from": "item_code.variant_of",
+   "fieldname": "variant_of",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Variant Of",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
    "default": "1",
    "fieldname": "qty",
    "fieldtype": "Float",
@@ -91,6 +113,14 @@
    "show_description_on_click": 1
   },
   {
+   "depends_on": "eval:parent.is_opening=='Yes'",
+   "description": "Opening entries, optional: the numbers on the units this employee already has, one per line",
+   "fieldname": "serial_nos",
+   "fieldtype": "Small Text",
+   "label": "Serial Nos",
+   "show_description_on_click": 1
+  },
+  {
    "default": "Optional",
    "fieldname": "requirement",
    "fieldtype": "Select",
@@ -104,11 +134,13 @@
    "precision": "2"
   },
   {
+   "description": "The sized item this line is one size of",
    "fieldname": "template_item",
    "fieldtype": "Link",
    "label": "Kit Item (Template)",
    "options": "Item",
-   "read_only": 1
+   "read_only": 1,
+   "show_description_on_click": 1
   },
   {
    "description": "Leave blank to use the bulk's Issue Warehouse",
@@ -190,7 +222,7 @@
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-12-09 10:53:33.993417",
+ "modified": "2026-12-17 21:49:23.550483",
  "modified_by": "Administrator",
  "module": "PPE Management",
  "name": "Bulk PPE Assignment Item",
